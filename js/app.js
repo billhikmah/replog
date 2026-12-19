@@ -1,0 +1,477 @@
+"use strict";
+const initial=()=>({version:1,program:source.map(([name,tag,items])=>({name,tag,items:items.map(([name,n,reps,w,move,m=1,unit='r'])=>({name,n,reps,w,move,m,unit}))})),week:seq(7).map(i=>(i-wd(now())+7)%7),overrides:{},logs:[],draft:null});
+const key='replog.local.v1';
+let db=initial(),available=true,raw=null,page=0,programIndex=0,filter=-1,search='',edit,session,metric='vol',focusMove='',activeFrame,toastTimer,view=null,moveAt=0,editAt=0,historyOffset=0;
+function loadLocal(){try{raw=localStorage.getItem(key);if(raw!==null)db=validate(JSON.parse(raw));else localStorage.setItem(key,raw=JSON.stringify(db))}catch{available=false}}
+function persist(){
+ try{if(!available)throw Error();if(localStorage.getItem(key)!==raw){available=false;throw Error()}
+ let next=JSON.stringify(db);localStorage.setItem(key,next);raw=next;return true}catch{available=false;warn('Penyimpanan gagal atau ada perubahan di tab lain. Ekspor data sebelum menutup.');return false}
+}
+function toast(msg){clearTimeout(toastTimer);$('toast').textContent=msg;toastTimer=setTimeout(()=>$('toast').textContent='',3500)}
+function warn(msg){if(modal.open){$('error').hidden=false;$('error').textContent=msg}else toast(msg)}
+function popup(title,body,foot='',wide=false,keep=false){
+ queueMicrotask(shrink);
+ cancelAnimationFrame(activeFrame);let y=modal.scrollTop;
+ modal.className=wide?'wide':'';
+ modal.innerHTML=`<div class="head between"><h2>${esc(title)}</h2>${ic('close','close','Tutup')}</div><div class="pad stack">${body}</div><div id="error" role="alert" class="alert" hidden></div>${foot?'<div class="foot between">'+foot+'</div>':''}`;
+ if(!modal.open)modal.showModal();modal.scrollTop=keep?y:0
+}
+// a draft that was never timed and still equals the plan is not a session yet
+const pristine=l=>!l.notes&&!l.minutes&&!l.started&&!l.elapsed&&JSON.stringify(l.items)===JSON.stringify(newSession(l.pid,l.date).items);
+function closePop(){
+ if(db.draft&&pristine(db.draft)){db.draft=null;persist()}
+ cancelAnimationFrame(activeFrame);modal.close();modal.innerHTML=''
+}
+modal.oncancel=e=>{e.preventDefault();closePop();render()};
+
+const title=i=>db.program[i]?.name??'Istirahat',options=i=>db.program.map((p,j)=>opt(j,p.name,i)).join('');
+const count=p=>p.items.reduce((n,x)=>n+x.n,0),weight=x=>x.w?num(x.w)+' kg'+(x.m===2?' × 2':''):'Tanpa beban',rep=x=>x.reps?(x.reps.split('/').map(Number).map(num).join('/')+(x.unit==='s'?' dtk':'')):'Bebas';
+const sorted=()=>[...db.logs].reverse().sort((a,b)=>b.date.localeCompare(a.date));
+const inRange=(a,b)=>db.logs.filter(l=>l.date>=a&&l.date<=b),onDate=d=>db.logs.filter(l=>l.date===d),weekOf=d=>seq(7).map(i=>shift(mon(d),i));
+function stats(logs,name=''){
+ let sets=0,reps=0,sec=0,vol=0,max=0,minutes=0;
+ for(const l of logs){minutes+=+l.minutes;for(const x of l.items)if(!name||name===x.name)for(const s of x.sets)if(s.ok){
+ sets++;if(x.unit==='s')sec+=+s.r;else {reps+=+s.r;vol+=s.r*s.w*s.m}max=Math.max(max,+s.w)
+ }}
+ return {sets,reps,sec,vol,max,minutes}
+}
+
+// ---- which session is it? The programs rotate: each finished one unlocks the next, however long the break ----
+const doneToday=()=>onDate(now()).at(-1);
+function current(){
+ if(db.draft)return db.draft.pid;
+ const today=onDate(now()),chosen=db.overrides[now()];
+ if(chosen<db.program.length&&!today.some(l=>l.pid===chosen))return chosen;
+ if(today.length)return today.at(-1).pid;
+ const last=sorted()[0];return last?(last.pid+1)%db.program.length:0
+}
+const following=i=>(i+1)%db.program.length;
+
+// ---- one global stopwatch, kept in the draft; only the user starts and stops it ----
+const elapsed=l=>(l.elapsed||0)+(l.started?Math.max(0,Date.now()-l.started):0);
+const clockText=ms=>{const t=Math.floor(ms/1000),h=Math.floor(t/3600),two=n=>String(n).padStart(2,'0');return (h?h+':'+two(Math.floor(t/60)%60):two(Math.floor(t/60)))+':'+two(t%60)};
+function timerHTML(){
+ const d=db.draft;
+ if(d&&!d.timed)return `<button type="button" class="btn out compact" data-do="resume">Draf ${fmt(d.date)}</button>`;
+ const run=!!d?.started,ms=d?elapsed(d):0,some=run||ms>0,ticked=!!d?.items.some(x=>x.sets.some(s=>s.ok));
+ const button=(act,icon,label,style)=>`<button type="button" class="tbtn ${style}" data-do="${act}">${I(icon,14)}<span>${label}</span></button>`;
+ return `<span class="timer ${run?'running':some?'paused':''}"><span class="time"><small>${run?'Berjalan':some?'Dijeda':'Durasi'}</small><b class="tval">${clockText(ms)}</b></span><span class="tactions">${run?button('tpause','pause','Jeda',''):button('tstart','play',some?'Lanjut':'Mulai',some?'':'go')}${some||ticked?button('tfinish','check','Selesai',run||some?'go':''):''}</span></span>`
+}
+function paintTimer(){
+ $('timer').innerHTML=page===1&&db.draft?timerHTML():'';
+ for(const id of ['heroTimer','dlgTimer'])if($(id))$(id).innerHTML=timerHTML()
+}
+setInterval(()=>{if(!db.draft?.started)return;const text=clockText(elapsed(db.draft));document.querySelectorAll('.tval').forEach(e=>e.textContent=text)},500);
+const begun=d=>!d.timed||!!d.started||!!d.elapsed||d.items.some(x=>x.sets.some(s=>s.ok));
+function newSession(pid,date){
+ const p=db.program[pid];
+ return {pid,date,name:p.name,notes:'',minutes:0,elapsed:0,timed:date===now(),started:0,items:p.items.map(x=>{
+ const rs=x.reps.split('/');return {...x,sets:seq(x.n||1).map(j=>({r:+(rs[j]??rs[0]),w:x.w,m:x.m,ok:false}))}
+ })}
+}
+function timerStart(){
+ const fresh=!db.draft;
+ if(fresh){const i=current();db.draft=newSession(onDate(now()).some(l=>l.pid===i)?following(i):i,now())}
+ const d=db.draft;d.timed=true;if(!d.started)d.started=Date.now();persist();
+ render();
+ if(modal.open&&modal.classList.contains('session')&&session===d)logForm()
+}
+function timerPause(){
+ const d=db.draft;if(!d?.started)return;
+ d.elapsed=Math.max(1,elapsed(d));d.started=0;persist();paintTimer()
+}
+
+// ---- pages ----
+const pages=[['Latihan','gym'],['Riwayat','history']];
+function render(){
+ $('nav').innerHTML=pages.map(([n,icon],i)=>`<button type="button" class="${page===i?'on':''}" data-do="nav:${i}" ${page===i?'aria-current="page"':''}>${I(icon,17)}${n}</button>`).join('');
+ $('tools').innerHTML=ic('settings','settings','Pengaturan dan cadangan','out');
+ $('main').innerHTML=(!available?'<div class="alert">Penyimpanan lokal tidak tersedia atau data berubah di tab lain. Ekspor cadangan sebelum menutup halaman.</div>':'')+[home,historyPage][page]();
+ paintTimer();queueMicrotask(shrink)
+}
+function nav(i){page=i;view=null;historyOffset=0;render();window.scrollTo(0,0)}
+
+// time to rest: six days in a row, or a full round of programs just finished
+let restSkipped='';
+function restReason(){
+ const today=now(),dates=new Set(db.logs.map(l=>l.date));
+ let day=dates.has(today)?today:shift(today,-1),streak=0;
+ while(dates.has(day)){streak++;day=shift(day,-1)}
+ if(streak>=6)return 'Sudah '+streak+' hari berturut-turut latihan.';
+ const last=sorted()[0];
+ return last&&last.pid===db.program.length-1&&last.date>=shift(today,-1)?'Satu putaran program sudah selesai.':''
+}
+function home(){
+ const i=current(),p=db.program[i],d=db.draft,done=!d&&onDate(now()).find(l=>l.pid===i),s=count(p);
+ const heroMove=['curl','press','squat','fly','ext'].find(k=>p.items.some(x=>x.move===k))??p.items.find(x=>x.move!=='none')?.move??'stretch';
+ const reason=restReason(),resting=reason&&!done&&!d&&restSkipped!==now();
+ const eyebrow=done?'Selesai hari ini'+(reason?' · besok libur':''):!d?'Sesi hari ini':d.date!==now()?'Belum selesai · '+fmt(d.date):d.started?'Sedang berjalan':elapsed(d)?'Dijeda':'Sesi hari ini';
+ const today_=cardState(i),live=d?begun(d):!!today_.log;
+ // once a session exists there is nothing to switch to: only the timer remains
+ const actions=done?B('detail:'+done.id,'Lihat Hasil','check','primary')+B('pick','Ganti Sesi','','out')+`<span class="small">Berikutnya: <b>${esc(title(following(i)))}</b></span>`
+ :`<div id="heroTimer">${timerHTML()}</div>${d&&begun(d)?'':B('pick','Ganti Sesi','','out')}`;
+ const hero=resting?`<section class="hero rest"><div class="herotext"><span class="eyebrow">Waktunya libur</span><h1>Istirahat Dulu</h1>
+ <p>${reason} Besok lanjut <b>Hari ${i+1} · ${esc(p.name)}</b>.</p><div class="herobar">${B('skiprest','Tetap Latihan Hari Ini','','out')}</div></div>
+ <div class="heroart" aria-hidden="true">${pose('stretch',.5,600)}</div></section>`:`<section class="hero" data-do="info" aria-label="Buka info sesi"><div class="herotext">
+ <span class="eyebrow">${eyebrow} · Hari ${i+1} dari ${db.program.length}</span>
+ <h1>${esc(p.name)}</h1>
+ <div class="meta"><span>${p.items.length} gerakan</span>${live?`<span id="progText">${today_.ticked} / ${today_.total} set</span>`:`<span>${s} set${p.items.some(x=>!x.n)?' + bebas':''}</span>`}${p.tag?`<span>${esc(p.tag)}</span>`:''}</div>
+ <div class="herobar" data-do="noop">${actions}</div></div>
+ <div class="heroart" aria-hidden="true">${pose(heroMove,.8,600)}</div>${live?`<div class="headbar"><div class="bar" id="progBar" style="width:${today_.total?100*today_.ticked/today_.total:0}%"></div></div>`:''}</section>`;
+ const week=weekOf(now()),logs=inRange(week[0],week[6]),st=stats(logs);
+ const order=`<section class="card pad stack ordercard"><div class="between"><h2>Program Latihan</h2>${ic('addprogram','plus','Tambah program','out mini')}</div><ol class="order">${db.program.map((q,k)=>`<li><button type="button" class="${k===i?'on':''} ${k===(view??i)?'viewing':''}" data-do="view:${k}"><b>${k+1}</b><span class="grow">${esc(q.name)}</span><small>${k===i?(done?'Selesai':'Sekarang'):k===following(i)?'Berikutnya':''}</small></button></li>`).join('')}</ol></section>`;
+ const weekCard=`<section class="card pad stack weekcard"><h2>Minggu Ini</h2><div class="tiles">${[['Sesi',logs.length],['Set',st.sets],['Volume (kg)',num(st.vol)],['Durasi (mnt)',num(st.minutes)]].map(([n,v])=>`<div class="tile"><small>${n}</small><b>${v}</b></div>`).join('')}</div></section>`;
+ return hero+`<div class="grid"><div class="stack">${order}${weekCard}</div>${sessionCard(view??i)}</div>`
+}
+
+const sameMove=(items,x,j)=>items[j]?.name===x.name?items[j]:items.find(v=>v.name===x.name);
+// what has been ticked for program i: the running draft, else today's saved session
+function cardState(i){
+ const p=db.program[i],draft=db.draft?.pid===i?db.draft:null,log=!draft?onDate(now()).findLast(l=>l.pid===i):null;
+ let total=0,ticked=0;
+ const rows=p.items.map((x,j)=>{
+ const mine=draft&&sameMove(draft.items,x,j),saved=log&&sameMove(log.items,x,j),reps=x.reps.split('/');
+ const sets=mine?mine.sets:seq(Math.max(x.n||1,saved?.sets.length??0)).map(k=>({r:saved?.sets[k]?.r??+(reps[k]??reps[0]),ok:k<(saved?.sets.length??0)}));
+ const n=sets.filter(s=>s.ok).length;total+=sets.length;ticked+=n;
+ return {x,sets,n,all:n>0&&n===sets.length}
+ });
+ return {p,draft,log,rows,total,ticked}
+}
+// "3 × 20" when every set has the same target, else "3 × 5/6/6"
+function target(x){
+ if(!x.n)return rep(x);
+ const r=progReps(x);return x.n+' × '+(r.every(v=>v===r[0])?r[0]:r.join('/'))+(x.unit==='s'?' dtk':'')
+}
+function sessionCard(i){
+ const {p,draft,log,rows}=cardState(i),active=i===current(),live=active&&(draft?begun(draft):!!log);
+ const look=({x,sets},j)=>{
+ const s=draft&&sets[0],shown=s?{...x,n:sets.length,reps:sets.map(v=>v.r).join('/'),w:s.w,m:s.m}:x;
+ return `<div class="move" data-do="open:${i}:${j}">
+ <span></span>
+ <span class="thumb">${pose(x.move,.75)}</span>
+ <button type="button" class="moveinfo" data-do="open:${i}:${j}"><b>${esc(x.name)}</b><small>${weight(shown)}</small></button>
+ <span class="target">${target(shown)}</span>
+ <span class="nocount"></span></div>`};
+ const row=({x,sets,n,all},j)=>`<div class="move ${all?'done':''}" data-do="open:${i}:${j}" data-row="${j}">
+ <button type="button" class="tickmove ${all?'on':''}" data-do="tickmove:${i}:${j}" aria-pressed="${all}" aria-label="${esc(x.name)} selesai">${I('check',15)}</button>
+ <span class="thumb">${pose(x.move,.75)}</span>
+ <button type="button" class="moveinfo" data-do="open:${i}:${j}"><b>${esc(x.name)}</b><small>${weight(x)}</small></button>
+ <span class="ticks" data-do="noop">${sets.map((s,k)=>`<button type="button" class="tick ${s.ok?'on':''}" data-do="tick:${i}:${j}:${k}" aria-pressed="${s.ok}" aria-label="${esc(x.name)} set ${k+1} selesai">${s.r?num(+s.r)+(x.unit==='s'?'<small>s</small>':''):I('check',14)}</button>`).join('')}</span>
+ <span class="setcount">${n}/${sets.length}</span></div>`;
+ return `<section class="card session-card"><div class="head between"><div class="row gap grow"><span class="pno ${active?'on':''}">${i+1}</span><div class="grow"><h2>${esc(p.name)}</h2><small>${live?'Angka: centang · Baris: detail':'Ketuk baris untuk detail'}</small></div></div>${B('edit:'+i,'Edit','edit','out compact')}</div>
+ <div class="moves ${rows.length>6?'dense':rows.length>5?'many':''}">${rows.map(live?row:look).join('')}</div></section>`
+}
+// update the ticks in place so nothing on the page moves
+function paintChecks(i){
+ const {rows,total,ticked}=cardState(i);
+ rows.forEach(({sets,n,all},j)=>{
+ const row=document.querySelector('[data-row="'+j+'"]');if(!row)return;
+ row.classList.toggle('done',all);row.querySelector('.tickmove').classList.toggle('on',all);row.querySelector('.setcount').textContent=n+'/'+sets.length;
+ row.querySelectorAll('.tick').forEach((b,k)=>{b.classList.toggle('on',!!sets[k]?.ok);b.setAttribute('aria-pressed',!!sets[k]?.ok)})
+ });
+ $('progText').textContent=ticked+' / '+total+' set';$('progBar').style.width=(total?100*ticked/total:0)+'%'
+}
+const busy=()=>toast('Selesaikan atau buang sesi '+db.draft.name+' dulu');
+function tick(pid,j,k){
+ if(db.draft&&db.draft.pid!==pid)return busy();
+ if(!db.draft&&onDate(now()).some(l=>l.pid===pid))return openSession(pid,j);
+ db.draft??=newSession(pid,now());
+ const item=sameMove(db.draft.items,db.program[pid].items[j],j);
+ if(!item)return toast('Gerakan ini belum ada di sesi yang berjalan.');
+ if(k===undefined){const on=item.sets.some(s=>!s.ok);item.sets.forEach(s=>s.ok=on)}
+ else if(item.sets[k])item.sets[k].ok=!item.sets[k].ok;
+ if(pristine(db.draft))db.draft=null;
+ persist();paintChecks(pid);paintTimer()
+}
+
+// ---- running session dialog ----
+// a saved session reopened for the same day also offers the movements not done yet
+function withPlan(log){
+ const l=clone(log),fresh=newSession(l.pid,l.date).items,used=new Set();
+ l.items=fresh.map(f=>{
+ const m=l.items.find(v=>v.name===f.name&&!used.has(v));
+ if(!m)return f;
+ used.add(m);while(m.sets.length<f.sets.length)m.sets.push({...f.sets[m.sets.length]});return m
+ }).concat(l.items.filter(v=>!used.has(v)));
+ return l
+}
+// j = movement of program pid, or -1 for the info tab
+function openSession(pid,j){
+ if(db.draft?.pid===pid)session=db.draft;
+ else{
+ const log=onDate(now()).findLast(l=>l.pid===pid);
+ if(log)session=withPlan(log);
+ else if(db.draft)return busy();
+ else{session=db.draft=newSession(pid,now());persist()}
+ }
+ const x=db.program[pid].items[j],found=x&&sameMove(session.items,x,j);
+ moveAt=j<0?-1:found?session.items.indexOf(found):0;logForm()
+}
+function resume(){session=db.draft;if(!session)return;moveAt=Math.max(0,session.items.findIndex(x=>x.sets.some(s=>!s.ok)));logForm()}
+function record(d=now()){
+ if(db.draft)return resume();
+ popup('Catat Sesi Lampau',`<label>Tanggal Latihan<input type="date" id="recordDate" min="1900-01-01" max="${now()}" value="${d}"></label><label>Program<select id="recordPlan">${options(current())}</select></label><p class="small">Isi hasil tiap set, lalu centang set yang selesai.</p>`,B('close','Batal')+B('new','Buka Catatan','arrow','primary'))
+}
+function start(pid,date){
+ if(db.draft)return resume();
+ if(!validDate(date)||date>now())return warn('Pilih tanggal hari ini atau sebelumnya.');
+ session=db.draft=newSession(pid,date);moveAt=0;persist();logForm()
+}
+const validDate=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&iso(dt(s))===s&&s>='1900-01-01'&&s<='2199-12-31';
+const totalDone=()=>session.items.flatMap(x=>x.sets).filter(s=>s.ok).length;
+const allSets=()=>session.items.flatMap(x=>x.sets).length;
+const setNote=x=>x.sets.filter(s=>s.ok).length+' / '+x.sets.length+' set';
+const allDone=x=>x.sets.length>0&&x.sets.every(s=>s.ok);
+function tabbed(title,tabs,pane,foot,id,side){
+ const old=modal.querySelector('.tabs'),oldPane=modal.querySelector('.pane'),at=old?[old.scrollTop,old.scrollLeft]:[0,0],y=oldPane?.dataset.id===id?oldPane.scrollTop:0,focus=document.activeElement?.dataset?.do;
+ popup(title,`<nav class="tabs">${tabs}</nav><div class="pane" data-id="${id}">${pane}</div>`,foot);
+ modal.classList.add('tabbed');
+ if(side){
+ const sheet=document.createElement('div');sheet.className='sheet';sheet.append(...modal.childNodes);modal.append(sheet);
+ modal.insertAdjacentHTML('beforeend',`<aside class="sidenote" aria-label="Riwayat sesi sebelumnya">${side}</aside>`);modal.classList.add('session')
+ }
+ const list=modal.querySelector('.tabs'),body=modal.querySelector('.pane');
+ list.scrollTop=at[0];list.scrollLeft=at[1];body.scrollTop=y;
+ list.querySelector('.on')?.scrollIntoView({block:'nearest',inline:'nearest'});
+ if(focus)modal.querySelector('[data-do="'+focus+'"]')?.focus({preventScroll:true})
+}
+const tabBtn=(act,name,note,on,done=false)=>`<button type="button" class="tabitem ${on?'on':''} ${done?'done':''}" data-do="${act}" aria-pressed="${on}"><b>${esc(name)}</b><small>${esc(note)}</small></button>`;
+const seg=(act,values,label)=>`<div class="seg" role="group" aria-label="${label}">${values.map(([v,n,on])=>`<button type="button" class="${on?'on':''}" data-do="${act}:${v}" aria-pressed="${on}">${n}</button>`).join('')}</div>`;
+const control=(name,body)=>`<div class="control"><small>${name}</small>${body}</div>`;
+const stepBtn=(act,label,dir)=>`<button type="button" class="stepbtn" data-do="${act}:${dir}" aria-label="${(dir>0?'Tambah ':'Kurangi ')+label}">${dir>0?'+':'−'}</button>`;
+const stepper=(act,label,middle)=>`<span class="stepper">${stepBtn(act,label,-1)}${middle}${stepBtn(act,label,1)}</span>`;
+const bump=(v,k,dir,unit)=>{const step=k==='w'?.5:unit==='s'?5:1,min=k==='w'?0:1,max=k==='w'?9999:99999;return Math.min(max,Math.max(min,Math.round(((+v||0)+dir*step)*100)/100))};
+function stepSet(i,j,k,dir){
+ const x=session.items[i],s=x.sets[j];s[k]=bump(s[k],k,dir,x.unit);
+ modal.querySelector('[data-set="'+i+':'+j+':'+k+'"]').value=s[k];draftSave()
+}
+// earlier results for this movement, or for this program on the info tab
+function pastNote(l,x){
+ const past=sorted().filter(v=>v.id!==l.id&&v.date<=l.date&&(x?v.items.some(y=>y.name===x.name):v.pid===l.pid)).slice(0,4);
+ const entry=v=>{
+ const t=stats([v],x?.name);
+ const body=x?v.items.filter(y=>y.name===x.name).flatMap(y=>y.sets.map((s,j)=>`<div class="between"><span>Set ${j+1}</span><b>${s.r} ${y.unit==='s'?'dtk':'rep'}${s.w?' · '+weight(s):''}</b></div>`)).join('')
+ :`<div>${t.sets} set · ${num(t.vol)} kg${v.minutes?' · '+v.minutes+' mnt':''}</div>`;
+ return `<div class="past"><small>${fmt(v.date,{weekday:'short',day:'numeric',month:'short'})}</small>${body}${v.notes?'<em class="wraptext">'+esc(v.notes)+'</em>':''}</div>`
+ };
+ return `<h3>Sesi Sebelumnya</h3><small>${esc(x?x.name:l.name)}</small>${past.length?past.map(entry).join(''):'<div class="past">Belum ada riwayat.</div>'}`
+}
+function logForm(){
+ const l=session;
+ if(moveAt>=l.items.length)moveAt=0;
+ const live=!!l.id||begun(l);
+ const i=moveAt,x=l.items[i],all=l.items.flatMap(v=>v.sets),note=pastNote(l,x);
+ const tabs=tabBtn('moveAt:-1','Info Sesi','Tanggal, catatan',i<0)+l.items.map((v,j)=>tabBtn('moveAt:'+j,v.name,live?setNote(v):v.sets.length+' set',i===j,allDone(v))).join('');
+ const setRow=(s,j)=>`<div class="setrow ${s.ok?'checked':''}"><b>${j+1}</b>${stepper(`step:${i}:${j}:r`,(x.unit==='s'?'detik':'repetisi')+' set '+(j+1),`<input aria-label="${x.unit==='s'?'Detik':'Repetisi'} set ${j+1}" data-set="${i}:${j}:r" min="1" max="99999" type="number" value="${s.r||''}">`)}${stepper(`step:${i}:${j}:w`,'beban set '+(j+1),`<input aria-label="Beban kg set ${j+1}" data-set="${i}:${j}:w" min="0" max="9999" type="number" step="any" value="${s.w}">`)}<input type="checkbox" aria-label="Set ${j+1} selesai" data-set="${i}:${j}:ok" ${s.ok?'checked':''}></div>`;
+ const pane=!x?`<div class="fields"><label>Tanggal<input type="date" id="sessionDate" min="1900-01-01" max="${now()}" value="${esc(l.date)}"></label><label>Durasi (Menit)<input id="minutes" type="number" min="0" max="1440" value="${l.minutes||''}" placeholder="Otomatis dari timer"></label></div>
+ <label>Catatan Sesi<textarea id="notes" rows="4" maxlength="2000" placeholder="Opsional">${esc(l.notes)}</textarea></label>
+ <div class="row gap wrap">${B('markall',totalDone()===all.length?'Hapus Semua Centang':'Centang Semua Set','check')}${l.id||!l.timed||!live?'':B('discard','Buang Sesi','bin','danger')}</div>
+ <div class="history-inline">${note}</div>`
+ :`<div class="panehead"><h3>${esc(x.name)}</h3><small>Target ${x.n?x.n+' × ':''}${rep(x)} · ${weight(x)}</small></div>
+ ${stageHTML(x.move)}
+ <div class="setside ${x.sets.length>6?'dense':''}"><div class="controls-row">${control('Jumlah Set',stepper('count:'+i,'set',`<b>${x.sets.length}</b>`))}${control('Jumlah Dumbbell',seg('tool:'+i,[1,2].map(m=>[m,m+' buah',x.sets.length>0&&x.sets.every(s=>s.m===m)]),'Jumlah dumbbell'))}<p class="small hint">Kg diisi per dumbbell. Volume = rep × kg × jumlah dumbbell.</p></div>
+ <div class="sets"><div class="setrow sethead"><small>Set</small><small>${x.unit==='s'?'Detik':'Repetisi'}</small><small>Kg</small><button type="button" class="checkall ${allDone(x)?'on':''}" data-do="mark:${i}" title="Centang semua set gerakan ini" aria-label="Centang semua set gerakan ini">${I('check',16)}</button></div>${x.sets.map(setRow).join('')}</div></div>
+ <div class="history-inline">${note}</div>`;
+ tabbed((l.id?'Edit Sesi · ':'')+l.name,tabs,pane,
+ l.id?`<span></span><div class="row gap">${B('close','Batal','','out')}${B('savelog','Simpan Perubahan','check','primary')}</div>`:l.timed?'':`${B('discard','Buang Sesi','bin','danger')}${B('tfinish','Selesai','check','primary')}`,'log'+i,note);
+ modal.classList.toggle('idle',!live);
+ modal.querySelector('.head h2').outerHTML=`<div class="grow"><h2>${esc(l.name)}</h2><small>${live?`<b id="counter">${totalDone()} / ${allSets()} set</b> · `:''}${l.id?'Edit Sesi · '+fmt(l.date):l.timed?'Timer tetap jalan walau dialog ditutup':'Sesi lampau · '+fmt(l.date)}</small></div>${l.id||!l.timed?'':`<div id="dlgTimer">${timerHTML()}</div>`}`;
+ if(live)modal.querySelector('.head').insertAdjacentHTML('beforeend',`<div class="headbar"><div class="bar" id="sessbar" style="width:${allSets()?100*totalDone()/allSets():0}%"></div></div>`);
+ shrink();
+ animate(x?.move)
+}
+function draftSave(){if(!session.id){db.draft=session;persist()}}
+modal.addEventListener('input',e=>{
+ const el=e.target;
+ if(el.dataset.set){
+ const [i,j,k]=el.dataset.set.split(':'),s=session.items[i].sets[j];
+ s[k]=k==='ok'?el.checked:el.value===''?'':+el.value;
+ if(k==='ok'){
+ el.parentElement.classList.toggle('checked',s.ok);$('counter').textContent=totalDone()+' / '+allSets()+' set';$('sessbar').style.width=100*totalDone()/allSets()+'%';
+ const x=session.items[i],tab=modal.querySelector('[data-do="moveAt:'+i+'"]');tab.classList.toggle('done',allDone(x));tab.querySelector('small').textContent=setNote(x);
+ modal.querySelector('.checkall').classList.toggle('on',allDone(x))
+ }
+ }else if(el.id==='sessionDate')session.date=el.value;
+ else if(el.id==='minutes')session.minutes=el.value===''?0:+el.value;
+ else if(el.id==='notes')session.notes=el.value;
+ else if(el.dataset.meta){edit[el.dataset.meta]=el.value;return}
+ else if(el.dataset.rep){const [j,n]=el.dataset.rep.split(':').map(Number),x=edit.items[j],r=progReps(x);r[n]=el.value;x.reps=r.join('/');return}
+ else if(el.dataset.field){
+ const [j,k]=el.dataset.field.split(':'),x=edit.items[j];x[k]=el.value;if(k==='name')modal.querySelector('[data-do="editAt:'+j+'"] b').textContent=el.value||'Gerakan Baru';return
+ }else return;
+ draftSave();if(el.dataset.set)paintTimer()
+});
+
+// ---- finishing ----
+function askFinish(){
+ const d=db.draft;if(!d)return toast('Belum ada sesi berjalan.');
+ const inDialog=modal.open&&modal.classList.contains('session'),sets=d.items.flatMap(x=>x.sets),done=sets.filter(s=>s.ok),ms=elapsed(d);
+ session=d;
+ const back=inDialog?'resume':'close';
+ if(!done.length)return popup('Belum Ada Set yang Dicentang',`<p>Centang minimal satu set supaya sesi <b>${esc(d.name)}</b> bisa disimpan.</p>`,B('dropdraft','Buang Sesi','bin','danger')+B(back,'Lanjut Latihan','','primary'));
+ const st=stats([d]);
+ popup('Sudah Selesai Latihan?',`<p>Sesi <b>${esc(d.name)}</b> akan disimpan ke riwayat.</p>
+ <div class="tiles">${[['Set Selesai',done.length+' / '+sets.length],['Durasi',d.minutes?d.minutes+' mnt':ms?clockText(ms):'—'],['Volume',num(st.vol)+' kg']].map(([n,v])=>`<div class="tile"><small>${n}</small><b>${v}</b></div>`).join('')}</div>`,B(back,'Belum, Lanjut')+B('savesession','Ya, Simpan','check','primary'))
+}
+function finish(){
+ const l=clone(session),fresh=!l.id;
+ if(!validDate(l.date)||l.date>now())return warn('Periksa tanggal latihan.');
+ if(!l.items.some(x=>x.sets.some(s=>s.ok)))return warn('Centang minimal satu set yang selesai.');
+ const ms=elapsed(l);
+ if(fresh&&!l.minutes&&ms)l.minutes=Math.min(1440,Math.max(1,Math.round(ms/60000)));
+ if(!Number.isInteger(l.minutes)||l.minutes<0||l.minutes>1440)return warn('Isi durasi antara 0 dan 1.440 menit.');
+ for(const x of l.items){
+ x.sets=x.sets.filter(s=>s.ok);
+ for(const s of x.sets){if(!Number.isInteger(s.r)||s.r<1||s.r>99999||typeof s.w!=='number'||s.w<0||s.w>9999)return warn('Periksa '+x.name+'. Isi repetisi atau detik dan beban. Masukkan 0 jika tanpa beban.')}
+ }
+ l.items=l.items.filter(x=>x.sets.length);l.started=0;l.timed=false;l.elapsed=0;
+ if(l.id)db.logs[db.logs.findIndex(v=>v.id===l.id)]=l;
+ else{l.id=crypto.randomUUID();db.logs.push(l);db.draft=null}
+ const saved=persist();closePop();view=null;filter=-1;search='';render();if(saved)toast(restReason()&&l.date===now()?'Sesi tersimpan. Besok waktunya libur.':'Sesi tersimpan · '+stats([l]).sets+' set')
+}
+function confirmBox(title,msg,act,label,back){
+ popup(title,'<p class="wraptext">'+esc(msg)+'</p>',B(back,'Batal')+B(act,label,'','danger'))
+}
+function pickSession(){
+ popup('Ganti Sesi Hari Ini',`<p class="small">Setelah sesi ini selesai, urutan lanjut dari program yang dipilih.</p><div class="choices two">${db.program.map((p,i)=>`<button type="button" class="choice ${i===current()?'on':''}" data-do="choose:${i}"><b>${i+1}</b><span class="grow"><strong>${esc(p.name)}</strong><small>${p.items.length} gerakan · ${count(p)} set</small></span>${I('right',16)}</button>`).join('')}</div>`)
+}
+
+// ---- history and insight ----
+function historyItem(l){
+ const s=stats([l]);return `<button type="button" class="between logitem" data-do="detail:${l.id}"><span class="datebox"><b>${+l.date.slice(8)}</b><small>${fmt(l.date,{month:'short'})}</small></span><span class="grow"><h3>${esc(l.name)}</h3><small>${s.sets} set · ${s.reps} rep${s.sec?' · '+s.sec+' dtk':''} · ${num(s.vol)} kg${l.minutes?' · '+l.minutes+' mnt':''}</small></span>${I('right',16)}</button>`
+}
+const fitted=()=>matchMedia('(min-width:861px) and (min-height:440px)').matches;
+const fit=(used,each,min,max)=>Math.max(min,Math.min(max,Math.floor((innerHeight-used)/each)));
+function historyResults(){
+ const list=sorted().filter(l=>(filter<0||l.pid===filter)&&[l.name,l.notes,l.date,...l.items.map(x=>x.name)].join(' ').toLowerCase().includes(search.toLowerCase().trim()));
+ const size=fitted()?fit(378,65.5,3,14):6;
+ if(historyOffset>=list.length)historyOffset=0;
+ const end=Math.min(list.length,historyOffset+size),buttons=list.length>size?'<div class="pager">'+(historyOffset?B('historyPage:'+(historyOffset-size),'Sebelumnya','left','out compact'):'<span></span>')+'<small>'+(historyOffset+1)+'–'+end+' / '+list.length+'</small>'+(end<list.length?B('historyPage:'+end,'Berikutnya','right','out compact'):'<span></span>')+'</div>':'';
+ return list.length?list.slice(historyOffset,end).map(historyItem).join('')+buttons:`<div class="empty">${I('history',34)}<h3>${db.logs.length?'Sesi tidak ditemukan':'Belum ada sesi tercatat'}</h3><small>${db.logs.length?'Coba kata kunci lain.':'Hasil latihan yang disimpan akan muncul di sini.'}</small></div>`
+}
+function historyPage(){
+ const total=stats(db.logs);
+ const weeks=seq(6).map(i=>shift(mon(now()),7*(i-5))),data=weeks.map(d=>inRange(d,shift(d,6))),series=data.map(l=>stats(l)[metric]),max=Math.max(...series,1),last=series.at(-1),prev=series.at(-2);
+ const moves=[...new Set([...sorted().flatMap(l=>l.items.map(x=>x.name)),...db.program.flatMap(p=>p.items.map(x=>x.name))])];
+ if(!moves.includes(focusMove))focusMove=moves[0];
+ moveList=moves;
+ const records=sorted().filter(l=>l.items.some(x=>x.name===focusMove)).map(l=>({...stats([l],focusMove),date:l.date,id:l.id}));
+ const msg=prev?`${num(Math.round(Math.abs((last-prev)/prev*100)))}% ${last===prev?'perubahan':last>prev?'lebih tinggi':'lebih rendah'} dibanding minggu lalu. Minggu ini masih berjalan.`:'Perbandingan muncul setelah minggu lalu punya catatan.';
+ const pair=records.slice(0,2),best=Math.max(0,...records.map(x=>x.max));
+ let tip='Catat dua sesi dengan gerakan yang sama untuk membandingkan.';
+ if(pair.length===2){const field=pair[0].sec?'sec':pair[0].vol?'vol':'reps',diff=pair[0][field]-pair[1][field];tip='Sesi terbaru '+(diff===0?'sama dengan':(diff>0?'bertambah ':'berkurang ')+num(Math.abs(diff))+({sec:' detik',vol:' kg volume',reps:' repetisi'})[field]+' dari')+' sesi sebelumnya.'}
+ return `<div class="between titlebar"><h1>Riwayat</h1>${B('record','Catat Sesi Lampau','plus','out')}</div>
+ <div class="tiles big">${[['Total Sesi',db.logs.length],['Set Selesai',num(total.sets)],['Volume',num(total.vol)+' kg'],['Durasi',num(total.minutes)+' mnt']].map(([n,v])=>`<div class="tile"><small>${n}</small><b>${v}</b></div>`).join('')}</div>
+ <div class="grid even"><section class="card pad stack"><h2>Sesi Tercatat</h2><div class="row gap wrap"><input class="grow" placeholder="Cari gerakan atau catatan…" aria-label="Cari riwayat" id="search" type="search" value="${esc(search)}"><select id="filter" aria-label="Filter program">${opt(-1,'Semua Sesi',filter)+options(filter)}</select></div><div id="results">${historyResults()}</div></section>
+ <div class="stack"><section class="card pad stack"><div class="between wrap"><h2>Tren 6 Minggu</h2><select id="metric" aria-label="Metrik">${Object.entries({vol:'Volume (kg)',sets:'Jumlah Set',reps:'Repetisi',minutes:'Durasi (Menit)'}).map(([k,n])=>opt(k,n,metric)).join('')}</select></div>
+ <div class="chart">${weeks.map((d,i)=>`<div class="col ${series[i]?'':'zero'}"><b>${num(series[i])}</b><div style="height:calc((100% - 40px) * ${series[i]/max})"></div><span>${fmt(d)}</span></div>`).join('')}</div><small>${msg}</small></section>
+ <section class="card pad stack"><h2>Progres per Gerakan</h2><button type="button" class="selectlike" data-do="pickfocus" aria-haspopup="dialog"><span>${esc(focusMove)}</span><i>▼</i></button>
+ <div class="note">${best?'Beban tertinggi <b>'+num(best)+' kg</b>. ':''}${tip}</div>
+ ${records.slice(0,fitted()?6:8).map(s=>`<button type="button" class="between wrap record" data-do="detail:${s.id}"><small>${fmt(s.date,{day:'numeric',month:'short',year:'numeric'})}</small><b>${s.sets} set · ${s.sec?s.sec+' dtk':s.reps+' rep'}</b><span>${s.max?num(s.max)+' kg maks.':'Tanpa beban'}</span></button>`).join('')}</section></div></div>`
+}
+let moveList=[];
+function pickFocus(){
+ popup('Pilih Gerakan',`<div class="choices three">${moveList.map((n,k)=>`<button type="button" class="choice mini ${n===focusMove?'on':''}" data-do="focusmove:${k}">${esc(n)}</button>`).join('')}</div>`,'',true)
+}
+function detail(id){
+ const l=db.logs.find(v=>v.id===id),s=stats([l]);
+ popup(l.name,`<div><b>${full(l.date)}</b><p class="small">${s.sets} set · ${num(s.vol)} kg · ${l.minutes?l.minutes+' menit':'Durasi tidak dicatat'}</p></div>
+ <div class="detailgrid">${l.items.map(x=>`<div class="tile"><h3>${esc(x.name)}</h3><div class="done-sets">${x.sets.map(s=>`<span>${s.r}${x.unit==='s'?' dtk':''}${s.w?' × '+num(s.w)+' kg':x.unit==='s'?'':' rep'}</span>`).join('')}</div></div>`).join('')}</div>${l.notes?'<div class="note wraptext" style="white-space:pre-wrap">'+esc(l.notes)+'</div>':''}`,B('remove:'+id,'Hapus','bin','danger')+B('revise:'+id,'Edit Sesi','edit','primary'),true)
+}
+function settings(){
+ const item=(act,icon,name,note)=>`<button type="button" class="choice" data-do="${act}"><i>${I(icon,18)}</i><span class="grow"><strong>${name}</strong><small>${note}</small></span>${I('right',16)}</button>`;
+ popup('Pengaturan',`<div class="choices">${item('export','save','Ekspor Cadangan','Simpan seluruh data sebagai file JSON')}${item('import','up','Impor Cadangan','Pulihkan data dari file JSON')}${item('csv','layers','Unduh CSV','Hasil per set untuk spreadsheet')}</div>
+ <p class="small">${db.logs.length} sesi tersimpan di browser ini. Data tidak dikirim ke mana pun. Ekspor cadangan sebelum menghapus data browser atau memindahkan file.</p>`)
+}
+
+// ---- program editor ----
+const progReps=x=>{const r=String(x.reps).split('/');return seq(+x.n||0).map(n=>r[n]??r.at(-1))};
+const progNote=x=>+x.n?x.n+' set':'bebas';
+function programForm(){
+ if(editAt>=edit.items.length)editAt=edit.items.length-1;
+ const j=editAt,x=edit.items[j];
+ const tabs=tabBtn('editAt:-1','Info Program','Nama, jenis',j<0)+edit.items.map((v,k)=>tabBtn('editAt:'+k,v.name||'Gerakan Baru',progNote(v),j===k)).join('')+B('addmove','Tambah Gerakan','plus','out compact');
+ const moves=[...new Map(source.flatMap(p=>p[2]).map(a=>[a[4],a[0]]))].filter(a=>a[0]!=='none');
+ const unit=x?.unit==='s'?'Detik':'Repetisi';
+ const pane=!x?`<label>Nama Program<input data-meta="name" value="${esc(edit.name)}" maxlength="35"></label><label>Jenis Program<input data-meta="tag" maxlength="16" value="${esc(edit.tag)}" placeholder="Opsional"></label>${programIndex>=source.length&&programIndex<db.program.length?`<div>${B('dropprogram','Hapus Program','bin','danger')}</div>`:''}`
+ :`<label>Nama Gerakan<input data-field="${j}:name" maxlength="80" value="${esc(x.name)}" placeholder="Nama gerakan"></label>
+ <div class="controls-row">${control('Jumlah Set',stepper('pcount:'+j,'set',`<b>${esc(x.n)}</b>`))}${control('Kg per Dumbbell',stepper('pweight:'+j,'beban',`<input data-field="${j}:w" aria-label="Beban kg per alat" type="number" step="any" min="0" value="${esc(x.w)}">`))}${control('Jumlah Dumbbell',seg('ptool:'+j,[1,2].map(m=>[m,m+' buah',+x.m===m]),'Jumlah dumbbell'))}</div>
+ <div class="controls-row"><label>Satuan<select data-field="${j}:unit">${opt('r','Repetisi',x.unit)+opt('s','Detik',x.unit)}</select></label><label>Contoh Animasi<select data-field="${j}:move">${opt('none','Tanpa animasi',x.move)+moves.map(([id,n])=>opt(id,n,x.move)).join('')}</select></label></div>
+ ${+x.n?`<div class="tiles">${progReps(x).map((r,n)=>`<div class="tile"><small>Set ${n+1} · ${unit}</small>${stepper('prep:'+j+':'+n,unit.toLowerCase()+' set '+(n+1),`<input data-rep="${j}:${n}" aria-label="${unit} set ${n+1}" type="number" min="1" max="99999" value="${esc(r)}">`)}</div>`).join('')}</div>`:'<div class="note">Latihan bebas. Tambah jumlah set untuk memberi target.</div>'}
+ <div class="row wrap">${j?B('raise:'+j,'Naikkan','lift','out compact'):''}${j<edit.items.length-1?B('lower:'+j,'Turunkan','down','out compact'):''}<button type="button" class="link quiet push" data-do="drop:${j}">${I('bin',16)}Hapus Gerakan</button></div>`;
+ tabbed(programIndex<db.program.length?'Edit Program · '+edit.name:'Program Baru',tabs,pane,B('close','Batal')+B('saveprogram','Simpan Program','check','primary'),'prog'+j)
+}
+function stepProgram(action,j,n,dir){
+ const x=edit.items[j];
+ if(action==='pcount'){const r=progReps(x);x.n=Math.min(50,Math.max(0,(+x.n||0)+dir));x.reps=seq(x.n).map(k=>r[k]??r.at(-1)??'10').join('/')}
+ else if(action==='pweight')x.w=bump(x.w,'w',dir);
+ else{const r=progReps(x);r[n]=bump(r[n],'r',dir,x.unit);x.reps=r.join('/')}
+ programForm()
+}
+function validTarget(x){
+ let a=x.reps.split('/');
+ return x.name&&Number.isInteger(x.n)&&x.n>=0&&x.n<=50&&x.w>=0&&x.w<=9999&&[1,2].includes(x.m)&&['r','s'].includes(x.unit)&&(!x.n&&!x.reps||x.n>0&&(a.length===1||a.length===x.n)&&a.every(r=>/^\d{1,5}$/.test(r)&&+r>0))
+}
+function saveProgram(){
+ let p=clone(edit);p.name=p.name.trim();p.tag=p.tag.trim();
+ if(!p.name){editAt=-1;programForm()}
+ if(!p.name||!p.items.length)return warn('Isi nama program dan minimal satu gerakan.');
+ for(let [j,x] of p.items.entries()){
+ x.name=x.name.trim();x.n=+x.n;x.w=+x.w;x.m=+x.m;x.reps=x.reps.replace(/\s/g,'');
+ if(!x.n)x.reps='';
+ if(!validTarget(x)){editAt=j;programForm();return warn('Periksa gerakan '+(j+1)+'. Isi nama, 0–50 set dan target sesuai jumlah set.')}
+ }
+ const added=programIndex===db.program.length;
+ db.program[programIndex]=p;view=programIndex;
+ const ok=persist();closePop();view=programIndex;render();if(ok)toast(added?'Program ditambahkan':'Program diperbarui')
+}
+function addProgram(){
+ if(db.program.length>=30)return toast('Maksimum 30 program.');
+ programIndex=db.program.length;editAt=-1;
+ edit={name:'',tag:'',items:[{name:'',n:3,reps:'10',w:0,m:1,unit:'r',move:'none'}]};programForm()
+}
+// saved history keeps its own names; only the position numbers move up
+function removeProgram(){
+ const at=programIndex,shiftPid=l=>{if(l.pid>at)l.pid--;else if(l.pid===at)l.pid=at-1};
+ if(db.draft?.pid===at)return toast('Selesaikan atau buang sesi program ini dulu.');
+ db.program.splice(at,1);db.logs.forEach(shiftPid);if(db.draft)shiftPid(db.draft);
+ for(const [k,v] of Object.entries(db.overrides))if(v===at)delete db.overrides[k];else if(v>at&&v<=db.program.length)db.overrides[k]=v-1;
+ view=null;filter=-1;commit('Program dihapus')
+}
+function commit(msg){let ok=persist();closePop();render();if(ok)toast(msg)}
+
+// ---- files ----
+function download(name,text,type){
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download='RepLog-'+now()+name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+function exportCSV(){
+ let rows=[['Tanggal','Sesi','Durasi sesi (menit)','Gerakan','Set','Repetisi','Detik','Kg per alat','Jumlah alat','Volume (kg)','Catatan']];
+ for(const l of sorted())for(const x of l.items)x.sets.forEach((s,j)=>rows.push([l.date,l.name,l.minutes,x.name,j+1,x.unit==='r'?s.r:'',x.unit==='s'?s.r:'',s.w,s.m,x.unit==='s'?0:s.r*s.m*s.w,l.notes]));
+ download('.csv','\ufeff'+rows.map(row=>row.map(v=>'"'+String(v).replace(/^(?=\s*[-+=@])/,"'").replace(/"/g,'""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8')
+}
+function validate(d){
+ function assert(v){if(!v)throw Error('Format tidak sesuai')}
+ const str=(s,n=100)=>typeof s==='string'&&s.length<=n,idx=(n,max=6)=>Number.isInteger(n)&&n>=0&&n<=max;
+ assert(d.version===1&&Array.isArray(d.program)&&d.program.length>=source.length&&d.program.length<=30&&Array.isArray(d.week)&&d.week.length===7&&d.week.every(i=>idx(i))&&d.overrides&&typeof d.overrides==='object'&&!Array.isArray(d.overrides)&&Array.isArray(d.logs));
+ for(let [k,v] of Object.entries(d.overrides))assert(validDate(k)&&idx(v,30));
+ const moves=source.flatMap(a=>a[2].map(b=>b[4]));
+ function checkItem(x){assert(str(x.name)&&str(x.reps,300)&&typeof x.w==='number'&&validTarget(x)&&moves.includes(x.move))}
+ for(let p of d.program){assert(str(p.name,35)&&p.name&&str(p.tag,16)&&Array.isArray(p.items)&&p.items.length&&p.items.length<=60);p.items.forEach(checkItem)}
+ let ids=new Set();
+ function checkLog(l,draft){
+ assert(str(l.name,35)&&idx(l.pid,29)&&str(l.notes,2000)&&Array.isArray(l.items)&&l.items.length&&l.items.length<=60&&typeof l.started==='number'&&isFinite(l.started)&&typeof l.minutes==='number'&&isFinite(l.minutes));
+ assert((l.elapsed===undefined||typeof l.elapsed==='number'&&isFinite(l.elapsed)&&l.elapsed>=0)&&(l.timed===undefined||typeof l.timed==='boolean'));if(!draft){assert(validDate(l.date)&&idx(l.minutes,1440)&&str(l.id)&&/^[a-f0-9-]{36}$/.test(l.id)&&!ids.has(l.id));ids.add(l.id)}
+ else assert(!l.id&&str(l.date,15));
+ for(let x of l.items){checkItem(x);assert(Array.isArray(x.sets)&&x.sets.length<=50);
+ for(let s of x.sets){assert(typeof s.ok==='boolean'&&[1,2].includes(s.m)&&[s.r,s.w].every(n=>typeof n==='number'&&isFinite(n)||draft&&n===''));if(!draft)assert(s.ok&&idx(s.r,99999)&&s.r>0&&s.w>=0&&s.w<=9999)}
+ }
+ }
+ d.logs.forEach(l=>checkLog(l,false));if(d.draft!==null)checkLog(d.draft,true);return d
+}
+let incoming;
+$('file').onchange=async e=>{
+ let f=e.target.files[0];if(!f)return;e.target.value='';
+ try{if(f.size>6000000)throw Error();incoming=validate(JSON.parse(await f.text()));
+ popup('Pulihkan cadangan?',`<p>Cadangan berisi ${incoming.logs.length} sesi. Impor akan mengganti semua data saat ini, termasuk draf dan jadwal.</p>${B('export','Cadangkan data saat ini','save')}`,B('settings','Batal')+B('restore','Ganti data','','danger'))
+ }catch{warn('File tidak cocok. Pilih JSON hasil ekspor RepLog.')}
+};
