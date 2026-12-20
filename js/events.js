@@ -5,12 +5,12 @@ const ease=v=>v*v*v*(v*(v*6-15)+10),tempo=p=>p<.4?ease(p/.4):p<.5?1:p<.94?1-ease
 // instead of scrollbars, make whatever does not fit a little smaller (wide screens only)
 function shrink(){
  trim(document.querySelector('.grid.even>div.stack'),'.record');trim(document.querySelector('.sidenote'),'.past');
- const pad=modal.querySelector(':scope>.pad:not(:has(.tabs))');
- const boxes=[...document.querySelectorAll('.moves,.ordercard,.tabs,.setside,.pane:not(:has(.setside))')].map(e=>[e,e]);
+ const pad=modal.querySelector(':scope>.pad:not(:has(.tabs,.detailgrid))');
+ const boxes=[...document.querySelectorAll('.moves,.ordercard,.tabs,.pane:not(:has(.setside,[data-rep]))')].map(e=>[e,e]);
  if(pad&&modal.open)boxes.push([modal,pad]);
  for(const [box,content] of boxes){
  content.style.zoom='';
- if(innerWidth<=860)continue;
+ if(innerWidth<=860||[...content.querySelectorAll('.ticks')].some(t=>t.children.length>6))continue;
  for(let z=.96;z>=.48&&(box.scrollHeight>box.clientHeight+1||box.scrollWidth>box.clientWidth+1);z-=.04)content.style.zoom=z
  }
 }
@@ -19,7 +19,7 @@ function trim(box,entry){
  for(let items=box.querySelectorAll(entry);items.length>1&&box.scrollHeight>box.clientHeight+1;items=box.querySelectorAll(entry))items[items.length-1].remove()
 }
 function stageHTML(move){
- if(!athlete.has(move))return '<div class="note">'+L('Latihan bebas. Catat durasi atau repetisi sesuai target.','Free exercise. Log the time or reps as targeted.')+'</div>';
+ if(!athlete.has(move))return '<div class="note">'+L('Gerakan ini tanpa animasi.','No animation for this exercise.')+'</div>';
  const controls=move==='plank'?'':`<div class="controls">${B('speed',slow?L('0,5×','0.5×'):'1×','','out compact')}${ic('pause',paused?'play':'pause',L('Putar atau jeda animasi','Play or pause animation'),'out')}</div>`;
  return `<div class="stage" id="scene" data-move="${move}">${controls}</div>`
 }

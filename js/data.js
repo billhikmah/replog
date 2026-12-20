@@ -54,5 +54,5 @@ const source=[
 ['Tricep','Push Heavy',[
 ['Overhead Tricep Extension',3,'10',6.5,'ext'],['Tricep Kickback',3,'10',5.5,'kick'],['Barbell Floor Press',4,'15',16.5,'bar'],['Skull Crusher',3,'6',5.5,'skull']]],
 ['Core & Recovery','',[
-['Cross Body Knee Raises',2,'50',0,'knee'],['Plank',1,'30',0,'plank',1,'s'],['Mobility / Stretching',0,'',0,'stretch',1,'s'],['Light Technique Work',0,'',0,'none',1,'s']]]
+['Cross Body Knee Raises',2,'50',0,'knee'],['Plank',1,'30',0,'plank',1,'s'],['Mobility / Stretching',1,'60',0,'stretch',1,'s'],['Light Technique Work',1,'60',0,'stretch',1,'s']]]
 ];

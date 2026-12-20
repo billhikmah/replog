@@ -154,7 +154,7 @@ function home(){
  <div class="heroart" aria-hidden="true">${pose('stretch',.5,600)}</div></section>`:`<section class="hero" data-do="info" aria-label="${L('Buka info sesi','Open session info')}"><div class="herotext">
  <span class="eyebrow">${eyebrow} · ${L('Hari','Day')} ${i+1} ${L('dari','of')} ${db.program.length}</span>
  <h1>${esc(p.name)}</h1>
- <div class="meta"><span>${nMove(p.items.length)}</span>${live?`<span id="progText">${today_.ticked} / ${nSet(today_.total)}</span>`:`<span>${nSet(s)}${p.items.some(x=>!x.n)?L(' + bebas',' + free'):''}</span>`}${p.tag?`<span>${esc(p.tag)}</span>`:''}</div>
+ <div class="meta"><span>${nMove(p.items.length)}</span>${live?`<span id="progText">${today_.ticked} / ${nSet(today_.total)}</span>`:`<span>${nSet(s)}</span>`}${p.tag?`<span>${esc(p.tag)}</span>`:''}</div>
  <div class="herobar" data-do="noop">${actions}</div></div>
  <div class="heroart" aria-hidden="true">${pose(heroMove,.8,600)}</div>${live?`<div class="headbar"><div class="bar" id="progBar" style="width:${today_.total?100*today_.ticked/today_.total:0}%"></div></div>`:''}</section>`;
  const week=weekOf(now()),logs=inRange(week[0],week[6]),st=stats(logs);
@@ -319,9 +319,9 @@ function logForm(){
  <label>${L('Catatan Sesi','Session Notes')}<textarea id="notes" rows="4" maxlength="2000" placeholder="${L('Opsional','Optional')}">${esc(l.notes)}</textarea></label>
  <div class="row gap wrap">${B('markall',totalDone()===all.length?L('Hapus Semua Centang','Clear All Ticks'):L('Centang Semua Set','Tick All Sets'),'check')}${l.id||!l.timed||!live?'':B('discard',L('Buang Sesi','Discard Session'),'bin','danger')}</div>
  <div class="history-inline">${note}</div><div class="history-inline insight">${tip}</div>`
- :`<div class="panehead"><h3>${esc(x.name)}</h3><small>Target ${goal.n?goal.n+' × ':''}${rep(goal)} · ${weight(goal)}</small></div>
+ :`<div class="panehead"><h3>${esc(x.name)}</h3><small>Target ${target(goal)} · ${weight(goal)}</small></div>
  ${stageHTML(x.move)}
- <div class="setside ${x.sets.length>6?'dense':''}"><div class="controls-row">${control(L('Jumlah Set','Sets'),stepper('count:'+i,'set',`<b>${x.sets.length}</b>`))}${control(L('Jumlah Dumbbell','Dumbbells'),seg('tool:'+i,[1,2].map(m=>[m,L(m+' buah',String(m)),x.sets.length>0&&x.sets.every(s=>s.m===m)]),L('Jumlah dumbbell','Number of dumbbells')))}<p class="small hint">${L('Kg diisi per dumbbell. Volume = rep × kg × jumlah dumbbell.','Kg is per dumbbell. Volume = reps × kg × dumbbells.')}</p></div>
+ <div class="setside"><div class="controls-row">${control(L('Jumlah Set','Sets'),stepper('count:'+i,'set',`<b>${x.sets.length}</b>`))}${control(L('Jumlah Dumbbell','Dumbbells'),seg('tool:'+i,[1,2].map(m=>[m,L(m+' buah',String(m)),x.sets.length>0&&x.sets.every(s=>s.m===m)]),L('Jumlah dumbbell','Number of dumbbells')))}<p class="small hint">${L('Kg diisi per dumbbell. Volume = rep × kg × jumlah dumbbell.','Kg is per dumbbell. Volume = reps × kg × dumbbells.')}</p></div>
  <div class="sets"><div class="setrow sethead"><small>Set</small><small>${x.unit==='s'?L('Detik','Seconds'):L('Repetisi','Reps')}</small><small>Kg</small><button type="button" class="checkall ${allDone(x)?'on':''}" data-do="mark:${i}" title="${L('Centang semua set gerakan ini','Tick all sets of this exercise')}" aria-label="${L('Centang semua set gerakan ini','Tick all sets of this exercise')}">${I('check',16)}</button></div>${x.sets.map(setRow).join('')}</div></div>
  <div class="history-inline">${note}</div><div class="history-inline insight">${tip}</div>`;
  tabbed((l.id?L('Edit Sesi · ','Edit Session · '):'')+l.name,tabs,pane,
@@ -442,23 +442,24 @@ function settings(){
 
 // ---- program editor ----
 const progReps=x=>{const r=String(x.reps).split('/');return seq(+x.n||0).map(n=>r[n]??r.at(-1))};
-const progNote=x=>+x.n?nSet(+x.n):L('bebas','free');
+const progNote=x=>nSet(+x.n);
 function programForm(){
  if(editAt>=edit.items.length)editAt=edit.items.length-1;
  const j=editAt,x=edit.items[j];
  const tabs=tabBtn('editAt:-1',L('Info Program','Program Info'),L('Nama, jenis','Name, type'),j<0)+edit.items.map((v,k)=>tabBtn('editAt:'+k,v.name||L('Gerakan Baru','New Exercise'),progNote(v),j===k)).join('')+B('addmove',L('Tambah Gerakan','Add Exercise'),'plus','out compact');
- const moves=[...new Map(source.flatMap(p=>p[2]).map(a=>[a[4],a[0]]))].filter(a=>a[0]!=='none');
+ const moves=[...new Map(source.flatMap(p=>p[2]).filter(a=>a[0]!=='Light Technique Work').map(a=>[a[4],a[0]]))].filter(a=>a[0]!=='none');
  const unit=x?.unit==='s'?L('Detik','Seconds'):L('Repetisi','Reps');
  const pane=!x?`<label>${L('Nama Program','Program Name')}<input data-meta="name" value="${esc(edit.name)}" maxlength="35"></label><label>${L('Jenis Program','Program Type')}<input data-meta="tag" maxlength="16" value="${esc(edit.tag)}" placeholder="${L('Opsional','Optional')}"></label>${programIndex>=source.length&&programIndex<db.program.length?`<div>${B('dropprogram',L('Hapus Program','Delete Program'),'bin','danger')}</div>`:''}`
  :`<div class="fields moverow"><label>${L('Nama Gerakan','Exercise Name')}<input data-field="${j}:name" maxlength="80" value="${esc(x.name)}" placeholder="${L('Nama gerakan','Exercise name')}"></label><label>${L('Contoh Animasi','Animation')}<select data-field="${j}:move">${opt('none',L('Tanpa animasi','No animation'),x.move)+moves.map(([id,n])=>opt(id,n,x.move)).join('')}</select></label></div>
  <div class="trio">${control(L('Jumlah Set','Sets'),stepper('pcount:'+j,'set',`<b>${esc(x.n)}</b>`))}${control('Kg per Dumbbell',stepper('pweight:'+j,L('beban','weight'),`<input data-field="${j}:w" aria-label="${L('Beban kg per alat','Weight in kg per dumbbell')}" type="number" step="any" min="0" value="${esc(x.w)}">`))}${control(L('Jumlah Dumbbell','Dumbbells'),seg('ptool:'+j,[1,2].map(m=>[m,L(m+' buah',String(m)),+x.m===m]),L('Jumlah dumbbell','Number of dumbbells')))}<label>${L('Satuan','Unit')}<select data-field="${j}:unit">${opt('r',L('Repetisi','Reps'),x.unit)+opt('s',L('Detik','Seconds'),x.unit)}</select></label>${control(L('Sisi','Sides'),seg('pside:'+j,[[0,L('Bersama','Both'),!twoSides(x)],[1,'L &amp; R',twoSides(x)]],L('Sisi','Sides')))}</div>
- ${+x.n?`<div class="tiles">${progReps(x).map((r,n)=>`<div class="tile"><small>Set ${n+1} · ${unit}</small>${stepper('prep:'+j+':'+n,unit.toLowerCase()+' set '+(n+1),`<input data-rep="${j}:${n}" aria-label="${unit} set ${n+1}" type="number" min="1" max="99999" value="${esc(r)}">`)}</div>`).join('')}</div>`:'<div class="note">'+L('Latihan bebas. Tambah jumlah set untuk memberi target.','Free exercise. Add sets to give it a target.')+'</div>'}
+ <div class="tiles reps">${progReps(x).map((r,n)=>`<div class="tile"><small>Set ${n+1} · ${unit}</small>${stepper('prep:'+j+':'+n,unit.toLowerCase()+' set '+(n+1),`<input data-rep="${j}:${n}" aria-label="${unit} set ${n+1}" type="number" min="1" max="99999" value="${esc(r)}">`)}</div>`).join('')}</div>
  <div class="row gap wrap">${j?B('raise:'+j,L('Naikkan','Move Up'),'lift','out compact'):''}${j<edit.items.length-1?B('lower:'+j,L('Turunkan','Move Down'),'down','out compact'):''}<button type="button" class="link quiet push" data-do="drop:${j}">${I('bin',16)}${L('Hapus Gerakan','Delete Exercise')}</button></div>`;
- tabbed(programIndex<db.program.length?'Edit Program · '+edit.name:L('Program Baru','New Program'),tabs,pane,B('close',L('Batal','Cancel'))+B('saveprogram',L('Simpan Program','Save Program'),'check','primary'),'prog'+j)
+ tabbed(programIndex<db.program.length?'Edit Program · '+edit.name:L('Program Baru','New Program'),tabs,pane,B('close',L('Batal','Cancel'))+B('saveprogram',L('Simpan Program','Save Program'),'check','primary'),'prog'+j);
+ modal.classList.add('editor')
 }
 function stepProgram(action,j,n,dir){
  const x=edit.items[j];
- if(action==='pcount'){const r=progReps(x);x.n=Math.min(50,Math.max(0,(+x.n||0)+dir));x.reps=seq(x.n).map(k=>r[k]??r.at(-1)??'10').join('/')}
+ if(action==='pcount'){const r=progReps(x);x.n=Math.min(50,Math.max(1,(+x.n||0)+dir));x.reps=seq(x.n).map(k=>r[k]??r.at(-1)??'10').join('/')}
  else if(action==='pweight')x.w=bump(x.w,'w',dir);
  else{const r=progReps(x);r[n]=bump(r[n],'r',dir,x.unit);x.reps=r.join('/')}
  programForm()
@@ -510,7 +511,7 @@ function validate(d){
  assert(d.rest===undefined||idx(d.rest,600));
  assert(d.version===1&&Array.isArray(d.program)&&d.program.length>=source.length&&d.program.length<=30&&Array.isArray(d.week)&&d.week.length===7&&d.week.every(i=>idx(i))&&d.overrides&&typeof d.overrides==='object'&&!Array.isArray(d.overrides)&&Array.isArray(d.logs));
  for(let [k,v] of Object.entries(d.overrides))assert(validDate(k)&&idx(v,30));
- const moves=source.flatMap(a=>a[2].map(b=>b[4]));
+ const moves=['none',...source.flatMap(a=>a[2].map(b=>b[4]))];
  function checkItem(x){assert(str(x.name)&&str(x.reps,300)&&typeof x.w==='number'&&validTarget(x)&&moves.includes(x.move)&&(x.lr===undefined||typeof x.lr==='boolean'))}
  for(let p of d.program){assert(str(p.name,35)&&p.name&&str(p.tag,16)&&Array.isArray(p.items)&&p.items.length&&p.items.length<=60);p.items.forEach(checkItem)}
  let ids=new Set();
@@ -519,10 +520,17 @@ function validate(d){
  assert((l.elapsed===undefined||typeof l.elapsed==='number'&&isFinite(l.elapsed)&&l.elapsed>=0)&&(l.timed===undefined||typeof l.timed==='boolean'));if(!draft){assert(validDate(l.date)&&idx(l.minutes,1440)&&str(l.id)&&/^[a-f0-9-]{36}$/.test(l.id)&&!ids.has(l.id));ids.add(l.id)}
  else assert(!l.id&&str(l.date,15));
  for(let x of l.items){checkItem(x);assert(Array.isArray(x.sets)&&x.sets.length<=50);
- for(let s of x.sets){assert(typeof s.ok==='boolean'&&[1,2].includes(s.m)&&[s.r,s.w].every(n=>typeof n==='number'&&isFinite(n)||draft&&n===''));if(!draft)assert(s.ok&&idx(s.r,99999)&&s.r>0&&s.w>=0&&s.w<=9999)}
+ for(let s of x.sets){assert(typeof s.ok==='boolean'&&[1,2].includes(s.m)&&[s.r,s.w].every(n=>typeof n==='number'&&isFinite(n)||draft&&n===''));if(!draft)assert(s.ok&&idx(s.r,99999)&&(s.r>0||!x.n)&&s.w>=0&&s.w<=9999)}
  }
  }
- d.logs.forEach(l=>checkLog(l,false));if(d.draft!==null)checkLog(d.draft,true);return d
+ d.logs.forEach(l=>checkLog(l,false));if(d.draft!==null)checkLog(d.draft,true);return upgrade(d)
+}
+// data saved with "free" exercises (no sets) gets one set, ready to edit
+function upgrade(d){
+ const give=x=>{if(x.name==='Light Technique Work'&&x.move==='none')x.move='stretch';if(x.n)return false;x.n=1;x.reps=x.unit==='s'?'60':'10';return true};
+ d.program.forEach(p=>p.items.forEach(give));
+ d.draft?.items.forEach(x=>{if(give(x))x.sets.forEach(s=>s.r||=+x.reps)});
+ return d
 }
 let incoming;
 $('file').onchange=async e=>{

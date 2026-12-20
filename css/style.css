@@ -263,10 +263,6 @@ dialog.tabbed.session[open]{flex-direction:row;align-items:flex-start;gap:14px}
 .sets{display:grid;gap:8px}
 .setside{display:flex;flex-direction:column;gap:12px;min-width:0}
 .setside .hint{display:none}
-.setside.dense .sets{gap:4px}
-.setside.dense .stepper{height:34px}
-.setside.dense .stepbtn{height:32px}
-.setside.dense .setrow input[type=checkbox]{width:30px;height:30px}
 .setrow{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 76px;gap:8px;align-items:center;text-align:center}
 .setrow input[type=checkbox]{appearance:none;margin:0;justify-self:center;width:36px;height:36px;border-radius:50%;border:2px solid #34435e;padding:0;cursor:pointer;display:grid;place-items:center;background:transparent}
 .setrow input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
@@ -584,3 +580,21 @@ header .timer.resting .tbtn.go{min-width:26px}
 [data-theme=light] .stage{background:radial-gradient(ellipse 60% 75% at 50% 55%,#f4f7fd,#d3dcec)}
 [data-theme=light] .stage .controls :is(.btn,.icon){background:#ffffffcc}
 [data-theme=light] #toast:not(:empty){box-shadow:0 12px 40px #1b284440}
+/* a row with many sets takes the height it needs: the list scrolls, nothing gets smaller */
+.moves .move:has(.ticks>:nth-child(7)){flex:0 0 auto;min-height:max-content;max-height:none}
+.moves .move .ticks:has(>:nth-child(7)){flex-wrap:wrap}
+/* program editor: full rows only, and the set boxes keep one size however many there are */
+.tiles.reps{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tiles.reps .tile{padding:8px 10px}
+.editor .pane{scrollbar-gutter:stable}
+.editor .pane>.row:last-child{margin-top:auto}
+@media(min-width:701px){
+dialog.tabbed.editor{height:min(600px,92dvh)}
+.trio{grid-template-columns:repeat(6,minmax(0,1fr))}
+.trio>*{grid-column:span 2}
+.trio>:nth-child(n+4){grid-column:span 3}
+}
+@media(max-width:700px){
+.trio>:last-child{grid-column:1/-1}
+.tiles.reps{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
