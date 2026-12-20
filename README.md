@@ -26,9 +26,10 @@ RepLog mencatat latihan beban harian: program hari ini, set dan repetisi yang su
 |---|---|
 | **Program berurutan** | Selesai Hari 1, besok otomatis Hari 2. Libur beberapa hari tidak melompati urutan. |
 | **Timer sesi** | Mulai, Jeda, Selesai. Tetap berjalan walau dialog atau browser ditutup. |
-| **Ceklis per set** | Muncul setelah sesi dimulai, dengan progres di bawah banner. |
+| **Istirahat antar set** | Hitung mundur 2 menit setiap set (atau tiap sisi L/R) dicentang, lalu bunyi. Pilih 15 detik, 30 detik, 1 menit, atau 2 menit, atau lewati. |
+| **Ceklis per set** | Muncul setelah sesi dimulai, dengan progres di bawah banner. Gerakan satu sisi punya dua centang (L dan R). |
 | **Animasi 3D** | Model bergerak dengan otot yang bekerja disorot, bisa dijeda atau diperlambat. |
-| **Riwayat sesi sebelumnya** | Beban dan repetisi terakhir tampil di samping saat Anda latihan. |
+| **Riwayat sesi sebelumnya** | Beban dan repetisi terakhir tampil di samping saat Anda latihan, plus catatan Insight (terakhir dilatih, beban tertinggi, perubahan volume). |
 | **Pengingat libur** | Muncul setelah 6 hari berturut-turut, atau setelah satu putaran program selesai. |
 | **Statistik** | Tren 6 minggu dan progres per gerakan. |
 | **Program bebas diubah** | Edit gerakan, set, repetisi, dan beban, atau tambah program sendiri (maksimal 30). |

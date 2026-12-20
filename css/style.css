@@ -33,6 +33,14 @@ header .shell{height:66px;gap:20px}
 .time small{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
 .timer.running .time small{color:var(--accent)}
 .timer.paused .time small{color:#f2b84b}
+.timer.resting{border-color:#f2b84b88;box-shadow:0 0 0 4px #f2b84b14}
+.timer.resting .time small,.timer.resting .tval{color:#f2b84b}
+.timer.resting{gap:12px}
+.timer.resting .tactions{gap:8px;align-items:center}
+.timer.resting .tbtn.go{min-width:38px;padding:0}
+.picks{display:flex;gap:2px;background:var(--bg);border:1px solid #33425d;border-radius:999px;padding:2px}
+.picks button{min-width:36px;height:32px;padding:0 6px;border-radius:999px;font-size:12px;font-weight:600;color:var(--muted)}
+.picks button.on{background:#f2b84b26;color:#f2b84b}
 .tval{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;min-width:66px;letter-spacing:.01em}
 .tactions{display:flex;gap:10px}
 .tbtn{display:flex;align-items:center;justify-content:center;gap:7px;height:38px;min-width:96px;padding:0 18px;border-radius:999px;background:var(--raise);border:1px solid #33425d;font-weight:600;font-size:13px}
@@ -113,6 +121,14 @@ main{padding-block:22px 40px}
 .tick small{font-size:11px;color:inherit}
 .tick:hover{border-color:var(--accent)}
 .tick.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.ticks.two{gap:8px}
+@media(min-width:701px){.ticks.two{max-width:290px}}
+.pair{display:flex;gap:2px}
+.tick.side{width:32px;grid-auto-flow:row;line-height:1.05}
+.tick.side small{font-size:9px}
+.pair .tick:first-child{border-radius:11px 4px 4px 11px}
+.pair .tick:last-child{border-radius:4px 11px 11px 4px}
+@media(min-width:861px) and (max-width:1100px){.ticks.two{gap:5px}.tick.side{width:29px}}
 .setcount{font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .barbox{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:5px}
 .bar{height:100%;background:var(--accent);border-radius:6px;transition:width .25s}
@@ -205,7 +221,14 @@ dialog.tabbed.session{width:min(1180px,96vw);height:min(660px,94dvh);max-height:
 dialog.tabbed.session[open]{flex-direction:row;align-items:flex-start;gap:14px}
 .session .sheet{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 30px 100px #000c}
 .sidenote,.history-inline{background:linear-gradient(160deg,#322d17,#262314);border:1px solid #574d22;color:#f2e7b6;border-radius:6px 6px 20px 6px;padding:14px 16px;font-size:13px}
-.sidenote{flex:none;width:clamp(200px,18vw,244px);max-height:100%;overflow:hidden;box-shadow:0 18px 50px #000a}
+/* two notes beside the session: history gives way first, the insight stays whole */
+.notes{flex:none;width:clamp(200px,18vw,244px);height:100%;display:flex;flex-direction:column;gap:12px;pointer-events:none}
+.notes>*{pointer-events:auto}
+.sidenote{flex:0 1 auto;min-height:0;overflow:hidden;box-shadow:0 18px 50px #000a}
+.notes>.insight{flex:none;border-radius:6px 6px 20px 6px;padding:14px 16px;font-size:13px;box-shadow:0 18px 50px #000a}
+.insight,.history-inline.insight{background:linear-gradient(160deg,#12312c,#0e2321);border:1px solid #20594d;color:#d3f1e9}
+.insight small,.history-inline.insight small{color:#6fc2ae}
+.insight .past{border-top-color:#2b6a5c}
 .sidenote small,.history-inline small{color:#bbaa66}
 .past{border-top:1px dashed #6b5f2c;margin-top:10px;padding-top:8px;display:grid;gap:3px}
 .past small{font-weight:700}
@@ -221,6 +244,12 @@ dialog.tabbed.session[open]{flex-direction:row;align-items:flex-start;gap:14px}
 .controls-row{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
 .controls-row>label{flex:1 1 150px}
 .control{display:grid;gap:5px}
+/* movement editor: one grid, every field the same height, long names cut instead of wrapping */
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.trio .control{gap:6px}
+.trio .control .stepper{width:auto}
+.trio .seg button{flex:1;padding:0 4px;white-space:nowrap}
+.moverow input,.moverow select,.trio select{height:44px;min-height:44px;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hint{flex:1 1 170px;align-self:center}
 .stepper{display:flex;align-items:center;justify-content:space-between;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:12px;height:44px;min-width:0}
 .control .stepper{width:132px}
@@ -238,12 +267,15 @@ dialog.tabbed.session[open]{flex-direction:row;align-items:flex-start;gap:14px}
 .setside.dense .stepper{height:34px}
 .setside.dense .stepbtn{height:32px}
 .setside.dense .setrow input[type=checkbox]{width:30px;height:30px}
-.setrow{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 40px;gap:8px;align-items:center;text-align:center}
+.setrow{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 76px;gap:8px;align-items:center;text-align:center}
 .setrow input[type=checkbox]{appearance:none;margin:0;justify-self:center;width:36px;height:36px;border-radius:50%;border:2px solid #34435e;padding:0;cursor:pointer;display:grid;place-items:center;background:transparent}
 .setrow input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
 .setrow input[type=checkbox]:checked::after{content:"✓";color:var(--accent-ink);font-weight:900;font-size:17px}
 .setrow.checked .stepper{border-color:#46e0bd66;background:var(--soft)}
 .setrow.checked>b{color:var(--accent)}
+.sides{display:flex;justify-content:center;gap:4px}
+.setrow .sides input[type=checkbox]::after{content:attr(data-side);color:var(--muted);font-weight:700;font-size:11px}
+.setrow .sides input[type=checkbox]:checked::after{color:var(--accent-ink)}
 .checkall{justify-self:center;width:30px;height:30px;border-radius:50%;color:var(--muted);display:grid;place-items:center}
 .checkall:hover,.checkall.on{background:var(--soft);color:var(--accent)}
 
@@ -251,7 +283,7 @@ dialog.tabbed.session[open]{flex-direction:row;align-items:flex-start;gap:14px}
 
 @media(max-width:860px){
 dialog.tabbed.session{width:min(780px,96vw)}
-.session .sidenote{display:none}
+.session .notes{display:none}
 .history-inline{display:block}
 }
 /* wide screens: animation left, sets right */
@@ -266,7 +298,8 @@ dialog.tabbed.session{width:min(780px,96vw)}
 }
 @media(min-width:861px) and (max-width:1100px){
 dialog.tabbed .pad{grid-template-columns:160px minmax(0,1fr)}
-.sidenote{width:180px;padding:12px}
+.notes{width:180px}
+.sidenote,.notes>.insight{padding:12px}
 .session .time small{display:none}
 .session .timer{gap:12px;padding-left:16px}
 .session .tbtn{min-width:0;padding:0 14px}
@@ -411,7 +444,12 @@ header .time small{display:none}
 header .tval{font-size:18px;min-width:54px}
 header .tbtn{padding:0 9px}
 header .tbtn span{display:none}
-.setrow{grid-template-columns:16px minmax(0,1fr) minmax(0,1fr) 34px;gap:5px}
+header .timer.resting{gap:6px;padding-left:10px}
+header .timer.resting .tactions{gap:4px}
+header .timer.resting .tval{min-width:0}
+header .timer.resting .tbtn.go{min-width:30px}
+header .picks button{min-width:28px;padding:0 3px}
+.setrow{grid-template-columns:16px minmax(0,1fr) minmax(0,1fr) 68px;gap:5px}
 .setrow input[type=checkbox]{width:32px;height:32px}
 .stepbtn{width:27px}
 }
@@ -490,4 +528,24 @@ header .tbtn{height:32px}
 }
 @media(min-width:1000px) and (min-height:500px) and (max-height:620px){
 .grid:not(.even) .ordercard{padding:12px 14px;gap:8px}
+}
+@media(max-width:360px){
+.timer.resting{gap:6px;padding:6px 6px 6px 10px}
+.timer.resting .time small{font-size:9px;letter-spacing:0}
+.timer.resting .tactions{gap:4px}
+.timer.resting .tbtn.go{min-width:30px}
+.timer.resting .tval,#dlgTimer .resting .tval{min-width:0;font-size:18px}
+.picks button{min-width:28px;padding:0 3px}
+header .timer.resting{padding-left:8px}
+header .timer.resting .tval{font-size:15px}
+header .picks button{min-width:23px;padding:0 1px;font-size:11px}
+header .timer.resting .tbtn.go{min-width:26px}
+.setrow{grid-template-columns:14px minmax(0,1fr) minmax(0,1fr) 28px;gap:4px}
+.sides{flex-direction:column;align-items:center}
+.setrow .stepbtn{width:21px}
+.setrow input[type=checkbox]{width:28px;height:28px}
+}
+@media(max-width:700px){
+.moverow{grid-template-columns:minmax(0,1fr)}
+.trio{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

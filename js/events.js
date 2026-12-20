@@ -48,7 +48,7 @@ document.addEventListener('change',e=>{
  case 'filter':historyOffset=0;filter=+e.target.value;$('results').innerHTML=historyResults();break;
  case 'metric':metric=e.target.value;render();break
  }
- if(e.target.dataset.field?.endsWith(':unit'))programForm();
+ if(e.target.dataset.field?.match(/:(unit|move)$/))programForm();
 });
 document.addEventListener('click',e=>{
  const button=e.target.closest('[data-do]');if(!button)return;
@@ -59,11 +59,13 @@ document.addEventListener('click',e=>{
  case 'view':view=i;render();break;
  case 'open':if(i!==current())demo(db.program[i].items[j]);else openSession(i,j);break;
  case 'info':openSession(current(),-1);break;
- case 'tick':tick(i,j,+parts[3]);break;
+ case 'tick':tick(i,j,+parts[3],parts[4]&&+parts[4]);break;
  case 'tickmove':tick(i,j);break;
  case 'tstart':timerStart();break;
  case 'skiprest':restSkipped=now();render();break;
  case 'tpause':timerPause();break;
+ case 'rest':pickRest(i);break;
+ case 'skiptimer':stopRest();paintTimer();break;
  case 'tfinish':askFinish();break;
  case 'savesession':session=db.draft;if(session)finish();break;
  case 'savelog':finish();break;
@@ -91,7 +93,7 @@ document.addEventListener('click',e=>{
  case 'discard':confirmBox('Buang Sesi?','Centang, catatan, dan waktu sesi ini akan hilang.','dropdraft','Buang Sesi','resume');break;
  case 'dropdraft':db.draft=null;commit('Sesi dibuang');break;
  case 'markall':case 'mark':{
- const sets=(action==='mark'?[session.items[i]]:session.items).flatMap(x=>x.sets),on=sets.some(s=>!s.ok);sets.forEach(s=>s.ok=on);draftSave();logForm();break}
+ const sets=(action==='mark'?[session.items[i]]:session.items).flatMap(x=>x.sets),on=sets.some(s=>!s.ok);sets.forEach(s=>check(s,on));rested(session,on);draftSave();logForm();break}
  case 'count':{
  const x=session.items[i],s=x.sets.at(-1);
  if(j<0){if(x.sets.length>1)x.sets.pop()}else if(x.sets.length<50)x.sets.push({r:s?.r??(+x.reps.split('/')[0]),w:s?.w??x.w,m:s?.m??x.m,ok:false});
@@ -99,6 +101,7 @@ document.addEventListener('click',e=>{
  case 'pcount':case 'pweight':stepProgram(action,i,0,j);break;
  case 'prep':stepProgram(action,i,j,+parts[3]);break;
  case 'ptool':edit.items[i].m=j;programForm();break;
+ case 'pside':edit.items[i].lr=!!j;programForm();break;
  case 'tool':session.items[i].sets.forEach(s=>s.m=j);draftSave();logForm();break;
  case 'detail':detail(a);break;
  case 'revise':moveAt=0;session=clone(db.logs.find(l=>l.id===a));logForm();break;
