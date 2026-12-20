@@ -598,3 +598,6 @@ dialog.tabbed.editor{height:min(600px,92dvh)}
 .trio>:last-child{grid-column:1/-1}
 .tiles.reps{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+.gains{display:grid;gap:6px}
+.gains div{display:grid;grid-template-columns:clamp(96px,30%,140px) 1fr;gap:10px;align-items:baseline}
+.gains small{color:var(--muted);font-weight:700}

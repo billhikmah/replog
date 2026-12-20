@@ -410,22 +410,57 @@ function historyPage(){
  const moves=[...new Set([...sorted().flatMap(l=>l.items.map(x=>x.name)),...db.program.flatMap(p=>p.items.map(x=>x.name))])];
  if(!moves.includes(focusMove))focusMove=moves[0];
  moveList=moves;
- const records=sorted().filter(l=>l.items.some(x=>x.name===focusMove)).map(l=>({...stats([l],focusMove),date:l.date,id:l.id}));
+ const {runs,lines}=moveProgress(focusMove);
  const pct=prev?num(Math.round(Math.abs((last-prev)/prev*100))):0;
  const msg=prev?L(`${pct}% ${last===prev?'perubahan':last>prev?'lebih tinggi':'lebih rendah'} dibanding minggu lalu. Minggu ini masih berjalan.`,`${pct}% ${last===prev?'change from':last>prev?'higher than':'lower than'} last week. This week is still in progress.`):L('Perbandingan muncul setelah minggu lalu punya catatan.','A comparison appears once last week has a record.');
- const pair=records.slice(0,2),best=Math.max(0,...records.map(x=>x.max));
- let tip=L('Catat dua sesi dengan gerakan yang sama untuk membandingkan.','Log two sessions with the same exercise to compare.');
- if(pair.length===2)tip=change(...pair);
  return `<div class="between titlebar"><h1>${L('Riwayat','History')}</h1>${B('record',L('Catat Sesi Lampau','Log a Past Session'),'plus','out')}</div>
  <div class="tiles big">${[[L('Total Sesi','Sessions'),db.logs.length],[L('Set Selesai','Sets Done'),num(total.sets)],['Volume',num(total.vol)+' kg'],[L('Durasi','Duration'),num(total.minutes)+L(' mnt',' min')]].map(([n,v])=>`<div class="tile"><small>${n}</small><b>${v}</b></div>`).join('')}</div>
  <div class="grid even"><section class="card pad stack"><h2>${L('Sesi Tercatat','Logged Sessions')}</h2><div class="row gap wrap"><input class="grow" placeholder="${L('Cari gerakan atau catatan…','Search exercises or notes…')}" aria-label="${L('Cari riwayat','Search history')}" id="search" type="search" value="${esc(search)}"><select id="filter" aria-label="${L('Filter program','Filter by program')}">${opt(-1,L('Semua Sesi','All Sessions'),filter)+options(filter)}</select></div><div id="results">${historyResults()}</div></section>
  <div class="stack"><section class="card pad stack"><div class="between wrap"><h2>${L('Tren 6 Minggu','6-Week Trend')}</h2><select id="metric" aria-label="${L('Metrik','Metric')}">${Object.entries({vol:'Volume (kg)',sets:L('Jumlah Set','Sets'),reps:L('Repetisi','Reps'),minutes:L('Durasi (Menit)','Duration (Minutes)')}).map(([k,n])=>opt(k,n,metric)).join('')}</select></div>
  <div class="chart">${weeks.map((d,i)=>`<div class="col ${series[i]?'':'zero'}"><b>${num(series[i])}</b><div style="height:calc((100% - 40px) * ${series[i]/max})"></div><span>${fmt(d)}</span></div>`).join('')}</div><small>${msg}</small></section>
  <section class="card pad stack"><h2>${L('Progres per Gerakan','Progress per Exercise')}</h2><button type="button" class="selectlike" data-do="pickfocus" aria-haspopup="dialog"><span>${esc(focusMove)}</span><i>▼</i></button>
- <div class="note">${best?L('Beban tertinggi <b>','Heaviest weight <b>')+num(best)+' kg</b>. ':''}${tip}</div>
- ${records.slice(0,fitted()?6:8).map(s=>`<button type="button" class="between wrap record" data-do="detail:${s.id}"><small>${fmt(s.date,{day:'numeric',month:'short',year:'numeric'})}</small><b>${nSet(s.sets)} · ${s.sec?s.sec+L(' dtk',' sec'):s.reps+' rep'}</b><span>${s.max?num(s.max)+L(' kg maks.',' kg max'):L('Tanpa beban','No weight')}</span></button>`).join('')}</section></div></div>`
+ <div class="note gains">${lines.map(([k,t])=>`<div><small>${k}</small><span>${t}</span></div>`).join('')}</div>
+ ${runs.slice(0,fitted()?6:8).map(r=>`<button type="button" class="between record" data-do="detail:${r.id}"><small>${fmt(r.date,{day:'numeric',month:'short',year:'numeric'})}</small><b>${r.reps.join(' · ')}${r.unit}</b><span>${r.top?num(r.top)+' kg':L('Tanpa beban','No weight')}</span></button>`).join('')}</section></div></div>`
 }
 let moveList=[];
+// one exercise in one saved session: the ticked sets, newest session first
+function moveRun(l,name){
+ const xs=l.items.filter(x=>x.name===name),x=xs[0],sets=xs.flatMap(v=>v.sets.filter(s=>s.ok)),sec=x.unit==='s';
+ return {id:l.id,date:l.date,x,sets,sec,reps:sets.map(s=>+s.r),total:sets.reduce((n,s)=>n+ +s.r,0),top:Math.max(0,...sets.map(s=>+s.w)),
+ unit:(sec?L(' dtk',' sec'):' rep')+(twoSides(x)?L('/sisi','/side'):'')}
+}
+// heaviest set, and the most reps or seconds at that weight
+const better=(a,b)=>!b||+a.w>+b.w||+a.w===+b.w&&+a.r>+b.r;
+const topSet=sets=>sets.reduce((b,s)=>better(s,b)?s:b,null);
+// home-workout progress: best set, change since last time, what to do next, how often
+function moveProgress(name){
+ const runs=sorted().filter(l=>l.items.some(x=>x.name===name)).map(l=>moveRun(l,name)).filter(r=>r.sets.length);
+ if(!runs.length)return {runs,lines:[[L('Belum Ada Data','No Data Yet'),L('Insight muncul setelah gerakan ini tersimpan di satu sesi.','Insights appear once this exercise is saved in a session.')]]};
+ const [a,b]=runs,u=a.unit,lines=[],setText=s=>(+s.w?num(s.w)+' kg × ':'')+s.r+u;
+ // 1. personal best
+ const best=topSet(a.sets),before=topSet(runs.slice(1).flatMap(r=>r.sets)),ever=better(best,before)?best:before,fresh=b&&ever===best;
+ const when=runs.find(r=>r.sets.includes(ever)).date;
+ lines.push([L('Set Terbaik','Best Set'),'<b>'+setText(ever)+'</b> · '+(fresh?L('rekor baru di sesi terakhir','new record last session'):fmt(when))]);
+ // 2. compared with the session before
+ let vs;
+ if(!b)vs=L('Sesi pertama. Perbandingan muncul setelah sesi berikutnya.','First session. A comparison appears after the next one.');
+ else if(a.top!==b.top)vs=L('Beban '+(a.top>b.top?'naik':'turun')+' <b>'+num(b.top)+' → '+num(a.top)+' kg</b>.','Weight '+(a.top>b.top?'up':'down')+' <b>'+num(b.top)+' → '+num(a.top)+' kg</b>.');
+ else{const d=a.total-b.total,what=a.sec?L('Total durasi','Total time'):L('Total repetisi','Total reps'),u=a.sec?L(' dtk',' sec'):' rep';
+ vs=d?what+' <b>'+(d>0?'+':'−')+num(Math.abs(d))+u+'</b> ('+num(b.total)+' → '+num(a.total)+').':L('Sama dengan sesi sebelumnya, ','Same as last time, ')+num(a.total)+u+'.'}
+ lines.push([L('Dibanding Sesi Lalu','Since Last Time'),vs]);
+ // 3. next step: once every set reaches its target, add a little (a home set of dumbbells rarely has small jumps)
+ const goal=a.x.n?progReps(a.x).map(Number):[];
+ if(goal.length){
+ const hit=goal.filter((g,j)=>(a.reps[j]??0)>=g).length,step=a.sec?L('5–10 detik','5–10 sec'):L('1–2 rep','1–2 reps');
+ lines.push([L('Langkah Berikutnya','Next Step'),hit===goal.length
+ ?L('Semua target tercapai. Tambah <b>'+step+'</b> per set'+(a.top?', atau naikkan beban kalau dumbbell memungkinkan.':', atau pilih variasi yang lebih berat.'),'Every target reached. Add <b>'+step+'</b> per set'+(a.top?', or go heavier if your dumbbells allow.':', or pick a harder variation.'))
+ :L('Target tercapai di <b>'+hit+' dari '+goal.length+' set</b>. Ulangi '+(a.top?'beban ini':'target ini')+' sampai semua set tercapai.','Target reached in <b>'+hit+' of '+goal.length+' sets</b>. Repeat '+(a.top?'this weight':'this target')+' until every set gets there.')])
+ }
+ // 4. how often
+ const ago=Math.round((dt(now())-dt(a.date))/864e5),month=runs.filter(r=>r.date>=shift(now(),-27)).length;
+ lines.push([L('Frekuensi','Frequency'),L('<b>'+month+'× dalam 4 minggu</b> · terakhir '+(ago?ago+' hari lalu':'hari ini'),'<b>'+month+'× in 4 weeks</b> · last '+(ago?many(ago,'day')+' ago':'today'))+(ago>=14?L('. Mulai sedikit lebih ringan.','. Ease back in a little lighter.'):'')]);
+ return {runs,lines}
+}
 function pickFocus(){
  popup(L('Pilih Gerakan','Pick an Exercise'),`<div class="choices three">${moveList.map((n,k)=>`<button type="button" class="choice mini ${n===focusMove?'on':''}" data-do="focusmove:${k}">${esc(n)}</button>`).join('')}</div>`,'',true)
 }
