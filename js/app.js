@@ -28,10 +28,12 @@ const title=i=>db.program[i]?.name??L('Istirahat','Rest'),options=i=>db.program.
 const count=p=>p.items.reduce((n,x)=>n+x.n,0),weight=x=>x.w?num(x.w)+' kg'+(x.m===2?' × 2':''):L('Tanpa beban','No weight'),rep=x=>x.reps?(x.reps.split('/').map(Number).map(num).join('/')+(x.unit==='s'?L(L(' dtk',' sec'),' sec'):'')):L('Bebas','Free');
 const sorted=()=>[...db.logs].reverse().sort((a,b)=>b.date.localeCompare(a.date));
 const inRange=(a,b)=>db.logs.filter(l=>l.date>=a&&l.date<=b),onDate=d=>db.logs.filter(l=>l.date===d),weekOf=d=>seq(7).map(i=>shift(mon(d),i));
+// volume of one set: reps × kg × dumbbells, and × 2 when each side is done on its own (reps are per side)
+const load=(x,s)=>x.unit==='s'?0:s.r*s.w*s.m*(twoSides(x)?2:1);
 function stats(logs,name=''){
  let sets=0,reps=0,sec=0,vol=0,max=0,minutes=0;
  for(const l of logs){minutes+=+l.minutes;for(const x of l.items)if(!name||name===x.name)for(const s of x.sets)if(s.ok){
- sets++;if(x.unit==='s')sec+=+s.r;else {reps+=+s.r;vol+=s.r*s.w*s.m}max=Math.max(max,+s.w)
+ sets++;if(x.unit==='s')sec+=+s.r;else {reps+=+s.r;vol+=load(x,s)}max=Math.max(max,+s.w)
  }}
  return {sets,reps,sec,vol,max,minutes}
 }
@@ -321,7 +323,7 @@ function logForm(){
  <div class="history-inline">${note}</div><div class="history-inline insight">${tip}</div>`
  :`<div class="panehead"><h3>${esc(x.name)}</h3><small>Target ${target(goal)} · ${weight(goal)}</small></div>
  ${stageHTML(x.move)}
- <div class="setside"><div class="controls-row">${control(L('Jumlah Set','Sets'),stepper('count:'+i,'set',`<b>${x.sets.length}</b>`))}${control(L('Jumlah Dumbbell','Dumbbells'),seg('tool:'+i,[1,2].map(m=>[m,L(m+' buah',String(m)),x.sets.length>0&&x.sets.every(s=>s.m===m)]),L('Jumlah dumbbell','Number of dumbbells')))}<p class="small hint">${L('Kg diisi per dumbbell. Volume = rep × kg × jumlah dumbbell.','Kg is per dumbbell. Volume = reps × kg × dumbbells.')}</p></div>
+ <div class="setside"><div class="controls-row">${control(L('Jumlah Set','Sets'),stepper('count:'+i,'set',`<b>${x.sets.length}</b>`))}${control(L('Jumlah Dumbbell','Dumbbells'),seg('tool:'+i,[1,2].map(m=>[m,L(m+' buah',String(m)),x.sets.length>0&&x.sets.every(s=>s.m===m)]),L('Jumlah dumbbell','Number of dumbbells')))}<p class="small hint">${two?L('Kg per dumbbell, rep per sisi. Volume = rep × kg × dumbbell × 2 sisi.','Kg per dumbbell, reps per side. Volume = reps × kg × dumbbells × 2.'):L('Kg diisi per dumbbell. Volume = rep × kg × jumlah dumbbell.','Kg is per dumbbell. Volume = reps × kg × dumbbells.')}</p></div>
  <div class="sets"><div class="setrow sethead"><small>Set</small><small>${x.unit==='s'?L('Detik','Seconds'):L('Repetisi','Reps')}</small><small>Kg</small><button type="button" class="checkall ${allDone(x)?'on':''}" data-do="mark:${i}" title="${L('Centang semua set gerakan ini','Tick all sets of this exercise')}" aria-label="${L('Centang semua set gerakan ini','Tick all sets of this exercise')}">${I('check',16)}</button></div>${x.sets.map(setRow).join('')}</div></div>
  <div class="history-inline">${note}</div><div class="history-inline insight">${tip}</div>`;
  tabbed((l.id?L('Edit Sesi · ','Edit Session · '):'')+l.name,tabs,pane,
@@ -502,7 +504,7 @@ function download(name,text,type){
 }
 function exportCSV(){
  let rows=[L(["Tanggal","Sesi","Durasi sesi (menit)","Gerakan","Set","Repetisi","Detik","Kg per alat","Jumlah alat","Volume (kg)","Catatan"],["Date","Session","Session duration (min)","Exercise","Set","Reps","Seconds","Kg per dumbbell","Dumbbells","Volume (kg)","Notes"])];
- for(const l of sorted())for(const x of l.items)x.sets.forEach((s,j)=>rows.push([l.date,l.name,l.minutes,x.name,j+1,x.unit==='r'?s.r:'',x.unit==='s'?s.r:'',s.w,s.m,x.unit==='s'?0:s.r*s.m*s.w,l.notes]));
+ for(const l of sorted())for(const x of l.items)x.sets.forEach((s,j)=>rows.push([l.date,l.name,l.minutes,x.name,j+1,x.unit==='r'?s.r:'',x.unit==='s'?s.r:'',s.w,s.m,load(x,s),l.notes]));
  download('.csv','\ufeff'+rows.map(row=>row.map(v=>'"'+String(v).replace(/^(?=\s*[-+=@])/,"'").replace(/"/g,'""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8')
 }
 function validate(d){
