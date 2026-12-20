@@ -1,95 +1,106 @@
 <div align="center">
 
-<img src="docs/logo.svg" width="96" alt="Logo RepLog">
+<img src="docs/logo.svg" width="96" alt="RepLog logo">
 
 # RepLog
 
-**Jurnal latihan beban yang berjalan sepenuhnya di browser Anda.**
+### Count every rep. Log every set. Train at home.
 
-Tanpa akun, tanpa server, tanpa instalasi. Buka `index.html`, tekan **Mulai**, lalu latihan.
+**A home workout log for dumbbell training that runs entirely in your browser.**
+
+No account, no server, no install. Open `index.html`, press **Start**, and train.
 
 ![Offline](https://img.shields.io/badge/offline-100%25-46e0bd?style=flat-square&labelColor=0a0e16)
-![Tanpa build](https://img.shields.io/badge/build-tidak_perlu-46e0bd?style=flat-square&labelColor=0a0e16)
+![No build](https://img.shields.io/badge/build-none-46e0bd?style=flat-square&labelColor=0a0e16)
 ![Vanilla JS](https://img.shields.io/badge/vanilla-HTML_·_CSS_·_JS-3b8cff?style=flat-square&labelColor=0a0e16)
+![Languages](https://img.shields.io/badge/language-English_·_Indonesia-3b8cff?style=flat-square&labelColor=0a0e16)
 
-<img src="docs/screenshots/dashboard.png" alt="Halaman latihan dengan sesi yang sedang berjalan">
+<img src="docs/screenshots/dashboard.png" alt="Workout page with a running session">
 
 </div>
 
-## Apa ini?
-
-RepLog mencatat latihan beban harian: program hari ini, set dan repetisi yang sudah selesai, lama latihan, serta perkembangan beban dari minggu ke minggu. Tiap gerakan punya contoh animasi 3D, jadi Anda tidak perlu mencari video di tempat lain.
-
-## Fitur
+## Rep · Log · Home Workout
 
 | | |
 |---|---|
-| **Program berurutan** | Selesai Hari 1, besok otomatis Hari 2. Libur beberapa hari tidak melompati urutan. |
-| **Timer sesi** | Mulai, Jeda, Selesai. Tetap berjalan walau dialog atau browser ditutup. |
-| **Istirahat antar set** | Hitung mundur 2 menit setiap set (atau tiap sisi L/R) dicentang, lalu bunyi. Pilih 15 detik, 30 detik, 1 menit, atau 2 menit, atau lewati. |
-| **Ceklis per set** | Muncul setelah sesi dimulai, dengan progres di bawah banner. Gerakan satu sisi punya dua centang (L dan R). |
-| **Animasi 3D** | Model bergerak dengan otot yang bekerja disorot, bisa dijeda atau diperlambat. |
-| **Riwayat sesi sebelumnya** | Beban dan repetisi terakhir tampil di samping saat Anda latihan, plus catatan Insight (terakhir dilatih, beban tertinggi, perubahan volume). |
-| **Pengingat libur** | Muncul setelah 6 hari berturut-turut, atau setelah satu putaran program selesai. |
-| **Statistik** | Tren 6 minggu dan progres per gerakan. |
-| **Program bebas diubah** | Edit gerakan, set, repetisi, dan beban, atau tambah program sendiri (maksimal 30). |
+| **Rep** | Tick each set as you finish it. A rest countdown starts and beeps when it is time for the next one. |
+| **Log** | Reps, weight and duration are saved. Last session's numbers sit beside you while you train. |
+| **Home workout** | Six ready-made programs built around dumbbells and bodyweight, each exercise with a 3D demo. |
 
-## Tampilan
+## Features
 
-### Sesi latihan
+| | |
+|---|---|
+| **Programs in order** | Finish Day 1 and Day 2 is next. Taking a few days off does not skip anything. |
+| **Session timer** | Start, pause, finish. It keeps running when you close the dialog or the browser. |
+| **Rest timer** | Counts down after every set (or each L/R side). Choose 15s, 30s, 1m or 2m, or skip. |
+| **Set checklist** | Progress shows under the banner. One-sided exercises get separate L and R ticks. |
+| **3D animations** | The working muscles are highlighted. Pause or slow down the movement. |
+| **History and insights** | Previous sets, last time trained, heaviest weight and volume change. |
+| **Rest day reminder** | Appears after 6 days in a row, or after a full round of programs. |
+| **Statistics** | 6-week trend and progress per exercise. |
+| **Editable programs** | Change exercises, sets, reps and weight, or add your own programs (up to 30). |
+| **Two languages** | English and Indonesian. Switch any time in **Settings**. |
+| **Dark and light mode** | Dark by default. Switch in **Settings**. |
 
-Animasi gerakan, isian tiap set, timer, dan catatan sesi sebelumnya dalam satu layar.
+## Screens
 
-<img src="docs/screenshots/sesi.png" alt="Dialog sesi dengan animasi squat dan riwayat sebelumnya">
+### Training session
 
-### Riwayat
+Exercise animation, set inputs, timer and previous sessions on one screen.
 
-Semua sesi tercatat, lengkap dengan tren mingguan dan progres tiap gerakan.
+<img src="docs/screenshots/sesi.png" alt="Session dialog with a squat animation and previous sessions">
 
-<img src="docs/screenshots/riwayat.png" alt="Halaman riwayat dan statistik">
+### History
 
-### Waktunya libur
+Every session, with the weekly trend and progress per exercise.
 
-<img src="docs/screenshots/istirahat.png" alt="Pengingat istirahat">
+<img src="docs/screenshots/riwayat.png" alt="History and statistics page">
 
-### Di layar kecil
+### Rest day
+
+<img src="docs/screenshots/istirahat.png" alt="Rest day reminder">
+
+### On a small screen
 
 <div align="center">
-<img src="docs/screenshots/hp-latihan.png" width="330" alt="Halaman latihan di layar HP">
+<img src="docs/screenshots/hp-latihan.png" width="330" alt="Workout page on a phone">
 &nbsp;&nbsp;
-<img src="docs/screenshots/hp-sesi.png" width="330" alt="Dialog sesi di layar HP">
+<img src="docs/screenshots/hp-sesi.png" width="330" alt="Session dialog on a phone">
 </div>
 
-> Data pada screenshot adalah data contoh.
+> The screenshots show sample data.
 
-## Cara menjalankan
+## Run it
 
 ```bash
 git clone https://github.com/billhikmah/replog.git
 ```
 
-Lalu buka `index.html` di **Chrome** atau **Edge** versi terbaru. Animasi membutuhkan WebGL. Aplikasi diuji di Edge.
+Then open `index.html` in a recent **Chrome** or **Edge**. The animations need WebGL. The app is tested in Edge.
 
-## Cara pakai
+## How to use
 
-1. Tekan **Mulai** di banner.
-2. Ketuk angka set yang sudah selesai, atau ketuk baris gerakan untuk melihat animasi dan mengubah beban.
-3. Tekan **Selesai**, lalu simpan.
+1. Press **Start** on the banner.
+2. Tap a set number when you finish it, or tap an exercise row to see the animation and change the weight.
+3. Press **Finish**, then save.
 
-## Data Anda
+The app starts in Indonesian if your browser is set to Indonesian, otherwise in English.
 
-- Disimpan di `localStorage` browser ini saja. Tidak ada data yang dikirim ke mana pun.
-- Cadangkan lewat **Pengaturan → Ekspor Cadangan** (JSON), atau **Unduh CSV** untuk spreadsheet.
-- Ekspor cadangan sebelum menghapus data browser, berpindah browser, atau memindahkan folder aplikasi.
+## Your data
 
-## Struktur
+- Stored only in this browser's `localStorage`. Nothing is sent anywhere.
+- Back it up through **Settings → Export Backup** (JSON), or **Download CSV** for spreadsheets.
+- Export a backup before you clear browser data, switch browsers or move the app folder.
+
+## Structure
 
 ```text
-index.html      Kerangka halaman
-css/style.css   Seluruh tampilan
-js/data.js      Program bawaan, ikon, fungsi bantu
-js/app.js       Halaman, dialog, sesi, riwayat, editor program
-js/events.js    Interaksi dan penyesuaian ukuran layar
-js/pose.js      Model dan animasi 3D (WebGL, tanpa library)
-docs/           Logo dan screenshot
+index.html      Page skeleton
+css/style.css   All styling
+js/data.js      Default programs, icons, helpers, language
+js/app.js       Pages, dialogs, sessions, history, program editor
+js/events.js    Interaction and screen size handling
+js/pose.js      3D model and animation (WebGL, no library)
+docs/           Logo and screenshots
 ```

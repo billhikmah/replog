@@ -19,14 +19,14 @@ function trim(box,entry){
  for(let items=box.querySelectorAll(entry);items.length>1&&box.scrollHeight>box.clientHeight+1;items=box.querySelectorAll(entry))items[items.length-1].remove()
 }
 function stageHTML(move){
- if(!athlete.has(move))return '<div class="note">Latihan bebas. Catat durasi atau repetisi sesuai target.</div>';
- const controls=move==='plank'?'':`<div class="controls">${B('speed',slow?'0,5×':'1×','','out compact')}${ic('pause',paused?'play':'pause','Putar atau jeda animasi','out')}</div>`;
+ if(!athlete.has(move))return '<div class="note">'+L('Latihan bebas. Catat durasi atau repetisi sesuai target.','Free exercise. Log the time or reps as targeted.')+'</div>';
+ const controls=move==='plank'?'':`<div class="controls">${B('speed',slow?L('0,5×','0.5×'):'1×','','out compact')}${ic('pause',paused?'play':'pause',L('Putar atau jeda animasi','Play or pause animation'),'out')}</div>`;
  return `<div class="stage" id="scene" data-move="${move}">${controls}</div>`
 }
 function animate(move){
  const scene=$('scene');if(!scene)return;
  const draw=athlete.stage(scene,move);
- if(!draw){scene.textContent='Browser ini tidak mendukung animasi 3D.';return}
+ if(!draw){scene.textContent=L('Browser ini tidak mendukung animasi 3D.','This browser does not support 3D animation.');return}
  let last=performance.now(),dirty=true;
  const frame=t=>{
  if(!scene.isConnected)return;
@@ -38,7 +38,7 @@ function animate(move){
  draw(tempo(phase%1));activeFrame=requestAnimationFrame(frame)
 }
 function demo(x){
- popup(x.name,`${stageHTML(x.move)}<div class="between"><b>Target</b><span class="wraptext">${target(x)} · ${weight(x)}</span></div>`,B('close','Tutup'));
+ popup(x.name,`${stageHTML(x.move)}<div class="between"><b>Target</b><span class="wraptext">${target(x)} · ${weight(x)}</span></div>`,B('close',L('Tutup','Close')));
  animate(x.move)
 }
 
@@ -75,23 +75,25 @@ document.addEventListener('click',e=>{
  case 'editAt':editAt=i;programForm();break;
  case 'historyPage':historyOffset=i;$('results').innerHTML=historyResults();break;
  case 'step':stepSet(+parts[1],+parts[2],parts[3],+parts[4]);break;
- case 'speed':slow=!slow;button.textContent=slow?'0,5×':'1×';break;
+ case 'speed':slow=!slow;button.textContent=slow?L('0,5×','0.5×'):'1×';break;
  case 'pause':paused=!paused;button.innerHTML=I(paused?'play':'pause');break;
  case 'settings':settings();break;
+ case 'lang':setLang(a);render();settings();break;
+ case 'theme':setTheme(a);settings();break;
  case 'pickfocus':pickFocus();break;
  case 'focusmove':focusMove=moveList[i];closePop();render();break;
  case 'export':download('.json',JSON.stringify(db),'application/json');break;
  case 'csv':exportCSV();break;
  case 'import':$('file').click();break;
  case 'restore':{
- if(!available)return warn('Penyimpanan lokal tidak tersedia. Coba muat ulang di browser yang mengizinkan penyimpanan.');
+ if(!available)return warn(L('Penyimpanan lokal tidak tersedia. Coba muat ulang di browser yang mengizinkan penyimpanan.','Local storage is unavailable. Reload in a browser that allows storage.'));
  let old=db;db=incoming;if(!persist()){db=old;return}
- incoming=null;closePop();nav(0);toast('Cadangan dipulihkan');break}
+ incoming=null;closePop();nav(0);toast(L('Cadangan dipulihkan','Backup restored'));break}
  case 'record':record();break;
  case 'new':start(+$('recordPlan').value,$('recordDate').value);break;
  case 'resume':resume();break;
- case 'discard':confirmBox('Buang Sesi?','Centang, catatan, dan waktu sesi ini akan hilang.','dropdraft','Buang Sesi','resume');break;
- case 'dropdraft':db.draft=null;commit('Sesi dibuang');break;
+ case 'discard':confirmBox(L('Buang Sesi?','Discard Session?'),L('Centang, catatan, dan waktu sesi ini akan hilang.','Ticks, notes and time of this session will be lost.'),'dropdraft',L('Buang Sesi','Discard Session'),'resume');break;
+ case 'dropdraft':db.draft=null;commit(L('Sesi dibuang','Session discarded'));break;
  case 'markall':case 'mark':{
  const sets=(action==='mark'?[session.items[i]]:session.items).flatMap(x=>x.sets),on=sets.some(s=>!s.ok);sets.forEach(s=>check(s,on));rested(session,on);draftSave();logForm();break}
  case 'count':{
@@ -105,20 +107,20 @@ document.addEventListener('click',e=>{
  case 'tool':session.items[i].sets.forEach(s=>s.m=j);draftSave();logForm();break;
  case 'detail':detail(a);break;
  case 'revise':moveAt=0;session=clone(db.logs.find(l=>l.id===a));logForm();break;
- case 'remove':confirmBox('Hapus Sesi?','Sesi ini akan dihapus dari riwayat dan statistik.','delete:'+a,'Hapus Sesi','detail:'+a);break;
- case 'delete':db.logs=db.logs.filter(l=>l.id!==a);commit('Sesi dihapus');break;
+ case 'remove':confirmBox(L('Hapus Sesi?','Delete Session?'),L('Sesi ini akan dihapus dari riwayat dan statistik.','This session will be removed from history and statistics.'),'delete:'+a,L('Hapus Sesi','Delete Session'),'detail:'+a);break;
+ case 'delete':db.logs=db.logs.filter(l=>l.id!==a);commit(L('Sesi dihapus','Session deleted'));break;
  case 'edit':editAt=0;programIndex=i;edit=clone(db.program[i]);programForm();break;
  case 'raise':case 'lower':case 'drop':case 'addmove':{
  const items=edit.items;
  if(action==='drop')items.splice(i,1);
  else if(action==='addmove'){
- if(items.length>=60)return warn('Maksimum 60 gerakan per sesi.');
+ if(items.length>=60)return warn(L('Maksimum 60 gerakan per sesi.','Maximum 60 exercises per session.'));
  items.push({name:'',n:3,reps:'10',w:0,m:1,unit:'r',move:'none'})
  }else{const dest=i+(action==='raise'?-1:1);[items[i],items[dest]]=[items[dest],items[i]]}
  editAt=action==='addmove'?items.length-1:action==='drop'?Math.max(0,Math.min(i,items.length-1)):action==='raise'?i-1:i+1;programForm();if(action==='addmove'){modal.querySelector('[data-field="'+(items.length-1)+':name"]').focus()}break}
  case 'saveprogram':saveProgram();break;
  case 'addprogram':addProgram();break;
- case 'dropprogram':confirmBox('Hapus Program?','Program "'+edit.name+'" akan dihapus. Riwayat latihannya tetap ada.','removeprogram','Hapus Program','close');break;
+ case 'dropprogram':confirmBox(L('Hapus Program?','Delete Program?'),L('Program "'+edit.name+'" akan dihapus. Riwayat latihannya tetap ada.','Program "'+edit.name+'" will be deleted. Its workout history stays.'),'removeprogram',L('Hapus Program','Delete Program'),'close');break;
  case 'removeprogram':removeProgram();break
  }
 });
@@ -135,6 +137,6 @@ let dayAtLoad=now();
 function midnight(){if(!modal.open&&now()!==dayAtLoad){dayAtLoad=now();view=null;render()}}
 setInterval(midnight,30000);
 window.addEventListener('focus',midnight);
-window.addEventListener('storage',e=>{if(e.key===key&&e.newValue!==raw){available=false;render();warn('Data berubah di tab lain. Muat ulang untuk melihat data terbaru.')}});
+window.addEventListener('storage',e=>{if(e.key===key&&e.newValue!==raw){available=false;render();warn(L('Data berubah di tab lain. Muat ulang untuk melihat data terbaru.','Data changed in another tab. Reload to see the latest.'))}});
 loadLocal();
 render();

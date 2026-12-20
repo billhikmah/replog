@@ -1,4 +1,15 @@
 "use strict";
+// two languages: every text is written as L(Indonesian, English). The choice is stored apart from the workout data.
+const langKey='replog.lang';
+let lang=/^id\b/i.test(navigator.language)?'id':'en';
+try{const v=localStorage.getItem(langKey);if(v==='id'||v==='en')lang=v}catch{}
+function setLang(v){lang=v;try{localStorage.setItem(langKey,v)}catch{}}
+const L=(id,en)=>lang==='en'?en:id,locale=()=>L('id-ID','en-GB');
+const many=(n,word)=>n+' '+word+(n===1?'':'s'),nSet=n=>L(n+' set',many(n,'set')),nMove=n=>L(n+' gerakan',many(n,'exercise'));
+// dark is the default look; light is a choice kept like the language
+const themeKey='replog.theme',isLight=()=>document.documentElement.dataset.theme==='light';
+try{if(localStorage.getItem(themeKey)==='light')document.documentElement.dataset.theme='light'}catch{}
+function setTheme(v){document.documentElement.dataset.theme=v;try{localStorage.setItem(themeKey,v)}catch{}}
 const $=id=>document.getElementById(id), modal=$('modal'), clone=structuredClone;
 const icons={
 grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -29,8 +40,8 @@ const B=(act,label,k='',style='out')=>`<button type="button" class="btn ${style}
 const ic=(act,k,title,style='')=>`<button type="button" class="icon ${style}" data-do="${act}" title="${esc(title)}" aria-label="${esc(title)}">${I(k)}</button>`;
 const link=(act,label,k='')=>`<button type="button" class="link" data-do="${act}">${label}${k?I(k,16):''}</button>`;
 const opt=(val,name,v)=>`<option value="${esc(val)}" ${String(val)===String(v)?'selected':''}>${esc(name)}</option>`;
-const seq=n=>Array.from({length:n},(_,i)=>i),num=n=>n.toLocaleString('id-ID',{maximumFractionDigits:2});
-const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'), dt=s=>new Date(s+'T12:00:00'),now=()=>iso(new Date()),shift=(s,n)=>{let d=dt(s);d.setDate(d.getDate()+n);return iso(d)},wd=s=>(dt(s).getDay()+6)%7,mon=s=>shift(s,-wd(s)),fmt=(s,o={day:'numeric',month:'short'})=>dt(s).toLocaleDateString('id-ID',o),full=s=>fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'}),days=['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
+const seq=n=>Array.from({length:n},(_,i)=>i),num=n=>n.toLocaleString(locale(),{maximumFractionDigits:2});
+const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'), dt=s=>new Date(s+'T12:00:00'),now=()=>iso(new Date()),shift=(s,n)=>{let d=dt(s);d.setDate(d.getDate()+n);return iso(d)},wd=s=>(dt(s).getDay()+6)%7,mon=s=>shift(s,-wd(s)),fmt=(s,o={day:'numeric',month:'short'})=>dt(s).toLocaleDateString(locale(),o),full=s=>fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'}),days=['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
 const source=[
 ['Back & Bicep','Pull',[
 ['Dumbbell Single-Arm Row',3,'20/20/20',11,'row'],['Dumbbell Hammer Curl',3,'10/10/10',11,'hammer'],['Dumbbell Concentration Curl',3,'5/6/6',11,'concentration'],['Dumbbell Bicep Curl',3,'10',8,'curl'],['Dumbbell Pullover',3,'25',8,'pullover']]],

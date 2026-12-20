@@ -549,3 +549,38 @@ header .timer.resting .tbtn.go{min-width:26px}
 .moverow{grid-template-columns:minmax(0,1fr)}
 .trio{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+.pad>.control .seg button{flex:1}
+
+/* light mode: the same layout, only the colours change */
+:root[data-theme=light]{color-scheme:light;--bg:#f2f4f9;--surface:#fff;--raise:#e9edf5;--line:#d8deea;--text:#141b29;--muted:#56627a;--accent:#08806a;--accent-ink:#fff;--soft:#08806a17;--danger:#c32f2f}
+[data-theme=light] body{background:radial-gradient(ellipse 70% 45% at 75% -5%,#bfe8df66,transparent),var(--bg)}
+[data-theme=light] header{background:#ffffffd9}
+[data-theme=light] .brand svg{filter:brightness(.72) saturate(1.3)}
+[data-theme=light] .timer{background:#ffffffd9;border-color:var(--line)}
+[data-theme=light] .timer.running{border-color:#08806a66;box-shadow:0 0 0 4px #08806a14}
+[data-theme=light] .timer.resting{border-color:#9a640088;box-shadow:0 0 0 4px #9a640014}
+[data-theme=light] :is(.timer.paused .time small,.timer.resting .time small,.timer.resting .tval){color:#8f5d00}
+[data-theme=light] .picks button.on{background:#9a640021;color:#8f5d00}
+[data-theme=light] :is(.tbtn:not(.go),.picks){border-color:var(--line)}
+[data-theme=light] :is(.btn.out,.icon.out,.selectlike):hover{border-color:#b4bed1}
+[data-theme=light] ::picker(select){border-color:var(--line);box-shadow:0 22px 60px #1b284433}
+[data-theme=light] :is(option:hover,option:focus){background:#dfe5f0}
+[data-theme=light] .hero{background:radial-gradient(ellipse 36% 85% at 78% 55%,#46e0bd40,transparent),linear-gradient(120deg,#fff,#f6f9fd 55%,#e6eefa)}
+[data-theme=light] .meta span{color:#36425a;background:#141b290a;border-color:#141b2917}
+[data-theme=light] .hero.rest p{color:#36425a}
+[data-theme=light] .thumb{background:radial-gradient(ellipse at 50% 60%,#eef3fb,#d5deed)}
+[data-theme=light] :is(.tickmove:not(.on),.setrow input[type=checkbox]:not(:checked)){border-color:#b7c1d5}
+[data-theme=light] .alert{color:#8f1f1f}
+[data-theme=light] dialog{box-shadow:0 30px 90px #1b284440}
+[data-theme=light] dialog.tabbed.session{box-shadow:none}
+[data-theme=light] dialog::backdrop{background:#5b677d73}
+[data-theme=light] :is(.session .sheet,.sidenote,.notes>.insight){box-shadow:0 18px 50px #1b284433}
+[data-theme=light] :is(.sidenote,.history-inline){background:linear-gradient(160deg,#fff8d6,#fdf1bd);border-color:#e4d28a;color:#453a09}
+[data-theme=light] :is(.sidenote small,.history-inline small){color:#7a6712}
+[data-theme=light] .past{border-top-color:#d3bf6c}
+[data-theme=light] :is(.insight,.history-inline.insight){background:linear-gradient(160deg,#e2f7f1,#d3efe8);border-color:#a5d9cc;color:#0c3a31}
+[data-theme=light] :is(.insight small,.history-inline.insight small){color:#0e6e5c}
+[data-theme=light] .insight .past{border-top-color:#8cc9bb}
+[data-theme=light] .stage{background:radial-gradient(ellipse 60% 75% at 50% 55%,#f4f7fd,#d3dcec)}
+[data-theme=light] .stage .controls :is(.btn,.icon){background:#ffffffcc}
+[data-theme=light] #toast:not(:empty){box-shadow:0 12px 40px #1b284440}

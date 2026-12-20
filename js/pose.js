@@ -353,7 +353,7 @@ const athlete=(()=>{
  const url=still.toDataURL();cache.set(key,url);return url
  }
  function stage(container,k){
- if(!live){live=document.createElement('canvas');live.setAttribute('role','img');live.setAttribute('aria-label','Animasi gerakan');liveDraw=renderer(live)}
+ if(!live){live=document.createElement('canvas');live.setAttribute('role','img');liveDraw=renderer(live)}live.setAttribute('aria-label',L('Animasi gerakan','Exercise animation'));
  if(!liveDraw)return null;
  container.prepend(live);
  return t=>{
