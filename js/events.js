@@ -38,7 +38,7 @@ function animate(move){
  draw(tempo(phase%1));activeFrame=requestAnimationFrame(frame)
 }
 function demo(x){
- popup(x.name,`${stageHTML(x.move)}<div class="between"><b>Target</b><span class="wraptext">${target(x)} · ${weight(x)}</span></div>`,B('close',L('Tutup','Close')));
+ popup(x.name,`${stageHTML(x.move)}<div class="between"><b>Target</b><span class="wraptext">${target(x)} · ${weight(x)}</span></div>`);
  animate(x.move)
 }
 
